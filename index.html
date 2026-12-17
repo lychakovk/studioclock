@@ -1580,15 +1580,16 @@ if (typeof tzCache['c' + OPT.city] === 'number') {
   cityTz = tzCache['c' + OPT.city];
   cityTzName = tzCache['n' + OPT.city] || '';
 }
-let weatherText = '';   // кадр температуры: показания или код ошибки сети E-01
-let weatherOk = false;  // зелёные показания или тревожная ошибка
+let weatherText = '';   // кадр температуры: показания из интернета, при сбое сети — последние известные
+let weatherOk = false;  // свежие показания или ранее запомненные (кэш)
 // Кэш погоды по городам: при переключении города на табло сразу встают последние
 // запомненные показания этого города, не дожидаясь ответа сети; кэш переживает перезагрузку
 let weatherCache = {};
 try { weatherCache = JSON.parse(localStorage.getItem('wc_weather') || '{}') || {}; } catch (e) { weatherCache = {}; }
 let phaseAnchor = 0;    // точка отсчёта цикла чередования кадров
-let locText = '';        // «КИРОВ, УЛ. МОСКОВСКАЯ» с табло в режиме GPS
-const cityName = () => OPT.gps ? locText : CITIES[OPT.city][0].toUpperCase();
+// название на табло: при включённом GPS — местоположение по координатам (геокодинг),
+// без GPS или до первого ответа геокодера — выбранный город из списка
+const cityName = () => (OPT.gps && gpsName ? gpsName : CITIES[OPT.city][0]).toUpperCase();
 function tempText(t) {
   return (t < 0 ? '-' : '') + Math.round(Math.abs(t)) + '°';
 }
@@ -1638,15 +1639,27 @@ function splitName(nm) {
   return best;
 }
 
-// --- GPS: координаты по спутнику, обратная геолокация и ошибка E-02 ---
+// --- GPS: координаты по спутнику и синхронизация времени ---
 let gpsWatchId = null;   // дескриптор слежения
 let gpsFix = null;       // последний фикс {lat, lon, t}
 let gpsError = false;    // сигнал потерян или доступ запрещён
-let locTimer = null;     // повтор запроса адреса через минуту при неудаче
-let locLast = null;      // координаты последнего запроса адреса
 let gpsTz = null;        // смещение часового пояса по GPS-координатам, секунды (из Open-Meteo, utc_offset_seconds)
 let gpsTzName = '';      // название пояса для панели, например Europe/Moscow
+let gpsName = '';        // название местоположения по GPS-координатам (обратный геокодинг)
+let gpsNamePos = null;   // координаты, по которым название уже получено: геокодим только при заметном сдвиге
+let gpsGeoTimer = null;  // отложенный или повторный запрос геокодера
 const gpsState = document.getElementById('gpsstate');
+// Последнее местоположение переживает перезагрузку: название и пояс встают сразу,
+// без ожидания новых ответов сети (только при включённом GPS-режиме)
+try {
+  const gl = JSON.parse(localStorage.getItem('wc_gpsloc') || 'null');
+  if (gl && OPT.gps) {
+    gpsName = gl.name || '';
+    if (gl.lat != null && gl.lon != null) gpsNamePos = { lat: gl.lat, lon: gl.lon };
+    if (typeof gl.tz === 'number' && isFinite(gl.tz)) { gpsTz = gl.tz; gpsTzName = gl.tzName || ''; }
+  }
+} catch (e) {}
+
 let gpsMsgToken = 0;     // токены сообщений: отложенные ответы не перебивают более новые действия
 function setGpsState(msg, tok) { if (tok !== undefined && tok !== gpsMsgToken) return; if (gpsState) gpsState.textContent = msg; }
 function freshGpsMsg() { return ++gpsMsgToken; }
@@ -1727,71 +1740,50 @@ function gpsStart() {
 }
 function gpsStop() {
   if (gpsWatchId !== null) { navigator.geolocation.clearWatch(gpsWatchId); gpsWatchId = null; }
-  gpsError = false; gpsFix = null; locText = ''; locLast = null; setGpsAddr('');
+  gpsError = false; gpsFix = null;
   gpsTz = null; gpsTzName = ''; // время возвращается к системному поясу устройства
-  if (locTimer) { clearTimeout(locTimer); locTimer = null; }
   setGpsState('GPS: выключен'); // табло погоды не трогаем: оно живёт от интернета
 }
 function onFix(pos) {
   gpsFix = { lat: pos.coords.latitude, lon: pos.coords.longitude, t: Date.now() };
   gpsError = false;
   setGpsState('координаты получены');
-  loadWeather();           // погода по новым координатам сразу
-  // адрес перезапрашиваем только при сдвиге больше ~50 метров
-  if (!locLast || Math.abs(gpsFix.lat - locLast.lat) > 5e-4 || Math.abs(gpsFix.lon - locLast.lon) > 5e-4) {
-    locLast = { lat: gpsFix.lat, lon: gpsFix.lon };
-    loadLocation();
+  loadWeather();           // погода и часовой пояс по новым координатам сразу
+  scheduleGpsName();       // название местоположения подтянется по координатам
+}
+
+// Название местоположения по GPS-координатам: обратный геокодер Nominatim.
+// Запрос идёт только при интернете; без сети остаётся прежнее название, без ошибок на табло
+function scheduleGpsName() {
+  if (!OPT.gps || !gpsFix) return;
+  if (gpsNamePos && Math.abs(gpsFix.lat - gpsNamePos.lat) < 0.02 && Math.abs(gpsFix.lon - gpsNamePos.lon) < 0.02) return;
+  if (gpsGeoTimer) return;
+  gpsGeoTimer = setTimeout(geocodeGps, 3000);   // короткая пауза: пусть фикс устоится
+}
+async function geocodeGps() {
+  gpsGeoTimer = null;
+  if (!OPT.gps || !gpsFix || !navigator.onLine) return;
+  const lat = gpsFix.lat, lon = gpsFix.lon;
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 8000);
+    const r = await fetch('https://nominatim.openstreetmap.org/reverse?lat=' + lat + '&lon=' + lon + '&zoom=10&format=json&accept-language=ru', { signal: ctrl.signal });
+    clearTimeout(timer);
+    if (!r.ok) throw new Error('http ' + r.status);
+    const d = await r.json();
+    const a = d && d.address ? d.address : {};
+    const nm = a.city || a.town || a.village || a.municipality || a.county || a.state || '';
+    if (!nm) return;
+    gpsName = nm;
+    gpsNamePos = { lat: lat, lon: lon };
+    try { localStorage.setItem('wc_gpsloc', JSON.stringify({ name: gpsName, lat: lat, lon: lon, tz: gpsTz, tzName: gpsTzName })); } catch (e) {}
+    setGpsState('местоположение: ' + gpsName);
+  } catch (e) {
+    // сеть недоступна или ответ не пришёл: название остаётся прежним, повтор через минуту
+    if (OPT.gps) gpsGeoTimer = setTimeout(geocodeGps, 60000);
   }
 }
 
-// Обратная геолокация: открытый сервис OpenStreetMap, без ключей
-function loadLocation() {
-  if (!gpsFix) return;
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 8000);
-  fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=' + gpsFix.lat + '&lon=' + gpsFix.lon + '&addressdetails=1&accept-language=ru', { signal: ctrl.signal })
-    .then(r => { clearTimeout(timer); return r.ok ? r.json() : Promise.reject(); })
-    .then(d => {
-      const a = (d && d.address) || {};
-      const city = a.city || a.town || a.village || a.municipality || '';
-      // Nominatim возвращает название вместе с типом объекта («город Киров», «г.о. …»),
-      // одиночное «о» на табло — хвост этой служебной части: чистим до перевода в верхний регистр
-      const cleanCity = (a.city || a.town || a.village || a.municipality || a.state || '')
-        .replace(/^городской округ\s+/i, '')
-        .replace(/^городское поселение\s+/i, '')
-        .replace(/^сельское поселение\s+/i, '')
-        .replace(/^город\s+/i, '')
-        .replace(/^г\.?\s*/i, '')
-        .replace(/^г\.о\.\s*/i, '')
-        .replace(/(^|\s)о\.?(?=\s|$)/g, '$1')
-        .replace(/\s{2,}/g, ' ')
-        .trim();
-      const road = a.road || '';
-      const full = cleanCity.trim();
-      locText = abbreviate(full.toUpperCase());
-      // точный адрес для панели: улица с домом, город, область, страна
-      const addr = [];
-      if (road) addr.push(road + (a.house_number ? ', ' + a.house_number : ''));
-      if (city) addr.push(city);
-      if (a.state && a.state !== city) addr.push(a.state);
-      if (a.country) addr.push(a.country);
-      if (OPT.gps && addr.length) setGpsAddr('Адрес: ' + addr.join(', '));
-    })
-    .catch(() => { clearTimeout(timer); if (locTimer) clearTimeout(locTimer); locTimer = setTimeout(loadLocation, 60000); });
-}
-// Сокращения, чтобы длинный адрес влезал на табло
-function abbreviate(s) {
-  const rep = [
-    [/УЛИЦА(?=\s|$)/g, 'УЛ.'],
-    [/ПРОСПЕКТ(?=\s|$)/g, 'ПР-Т'],
-    [/ПРОЕЗД(?=\s|$)/g, 'ПР-Д'],
-    [/ПЛОЩАДЬ(?=\s|$)/g, 'ПЛ.'],
-    [/НАБЕРЕЖНАЯ(?=\s|$)/g, 'НАБ.'],
-    [/ШОССЕ(?=\s|$)/g, 'Ш.']
-  ];
-  for (const [re, to] of rep) s = s.replace(re, to);
-  return s;
-}
 
 async function loadWeather() {
   // погода читается из интернета отдельно от местоположения:
@@ -1848,11 +1840,11 @@ const wInit = weatherCache['c' + OPT.city];
 if (wInit) { weatherText = wInit.text; weatherOk = wInit.ok; } // сохранённые показания — сразу на табло
 loadWeather();
 setInterval(loadWeather, 15 * 1000); // опрос температуры каждые 15 секунд; при возврате сети показания восстановятся
-// Свежесть фикса: координаты не приходят дольше 20 секунд — E-02 на табло без ожидания опроса
+// Свежесть фикса: координаты не приходят дольше 20 секунд — отметка состояния в панели
 setInterval(() => {
   if (OPT.gps && gpsWatchId !== null && gpsFix && Date.now() - gpsFix.t > 20000) {
     if (!gpsError) setGpsState('сигнал GPS потерян, ожидание…');
-    gpsError = true; // температура продолжает идти из интернета, E-02 мигает в кадре названия
+    gpsError = true; // температура продолжает идти из интернета, название города — из выбранного в списке
   }
 }, 1000);
 
@@ -1948,7 +1940,7 @@ function frame() {
   const cell2 = cell * 0.70; // клетка мелких матриц
   const hasTemp = OPT.weather && !!weatherText;
   const nmNow = cityName();
-  const hasName = OPT.cityName && (OPT.gps && (gpsError || !gpsFix) ? true : !!nmNow);
+  const hasName = OPT.cityName && !!nmNow;
   if (hasTemp || hasName) {
     const wy = tyMain - 3.5 * cell - 6.5 * cell2; // зазор около трёх светодиодов над строкой ЧЧ:ММ
     const errBlink = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(performance.now() / 300));
@@ -1959,10 +1951,7 @@ function frame() {
       else drawMatrix(weatherText, cx, wy, cell2, GREEN, wBright * a, false, DIMB_DIGITS);
     };
     const drawName = a => {
-      if (OPT.gps && (gpsError || !gpsFix)) {
-        // канал местоположения: координат нет, потеряли или запретили — мигающий E-02
-        drawMatrix('E-02', cx, wy, cell2, RED, errBlink, false, DIMB_DIGITS);
-      } else if (nmNow) {
+      if (nmNow) {
         const rfit = (OPT.reds ? redRingR - redR : ringR - ledR) - 0.47 * cell2;
         const dyN = cy - wy;
         const dName = wBright * a;
