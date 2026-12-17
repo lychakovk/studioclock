@@ -53,11 +53,15 @@
   #gpsaddr { font-size:12px; color:#cfcfcf; display:block; line-height:1.35; max-width:100%; word-break:break-word; }
   #panel .optrow { display:flex; align-items:center; justify-content:space-between; gap:8px; }
   #panel .hintbtn { flex:0 0 auto; width:24px; height:24px; border-radius:4px; background:#262626; border:1px solid #333; color:#cfcfcf; font:bold 14px "PT Sans", Arial, sans-serif; cursor:pointer; padding:0; transition:background .2s, border-color .2s, color .2s; }
+  #panel .hintbtn.lbl { width:auto; padding:0 8px; font-size:11px; letter-spacing:.5px; }
+  #panel .vurules { color:#9a9a9a; font-size:13px; }
+  #panel .vurulebtns { display:flex; gap:6px; }
+  #panel .optrow.rules { flex-wrap:wrap; row-gap:6px; }
   #panel .hintbtn:hover { background:#303030; }
   #panel .hintbtn.on { background:#a8ff3c; border-color:#a8ff3c; color:#0a0a0a; }
   #panel .hintbtn:focus-visible { outline:2px solid #a8ff3c; outline-offset:1px; }
-  #vuinhint, #vuouthint { font-size:12px; color:#cfcfcf; display:block; line-height:1.35; max-width:100%; word-break:break-word; }
-  #vuinhint[hidden], #vuouthint[hidden] { display:none; }
+  #vutip { position:fixed; z-index:60; max-width:300px; padding:6px 10px; background:#1c1c1c; border:1px solid #444; border-radius:6px; color:#cfcfcf; font:13px "PT Sans", Arial, sans-serif; line-height:1.35; box-shadow:0 8px 22px rgba(0,0,0,.55); pointer-events:none; opacity:0; transition:opacity .15s; }
+  #vutip.show { opacity:1; }
   /* поиск города: варианты появляются по мере ввода букв */
   #citysearchwrap { position:relative; }
   #citysearch { width:100%; box-sizing:border-box; background:#262626; border:1px solid #333; color:#cfcfcf; padding:4px 8px; font:14px "PT Sans", Arial, sans-serif; border-radius:4px; }
@@ -92,26 +96,19 @@
   <label><input type="checkbox" id="opt_dim">Тёмная подложка</label>
   <label><input type="checkbox" id="opt_ring">Зелёное кольцо</label>
   <label><input type="checkbox" id="opt_reds">Красные отметки</label>
-  <div class="optrow">
-    <label><input type="checkbox" id="opt_invu">Индикатор входа</label>
-    <button type="button" class="hintbtn" id="hintbtn_in" title="Правило привязки" aria-label="Показать правило привязки индикатора входа">!</button>
+    <div class="optrow">
+    <label><input type="checkbox" id="opt_vu">Включение индикаторов</label>
   </div>
-  <div id="vuinhint" hidden>Правило привязки индикатора ВХОД: он показывает уровень сигнала на входе программы — то, что приходит из источника. Подключение: линейный выход микшера или звуковой карты источника — на линейный вход программы. Левый столбец — левый канал (L), правый — правый (R); два верхних красных диода — зона перегрузки, пик не должен попадать в неё. В браузере источник подключается через микрофон или линейный вход (getUserMedia + AnalyserNode), во внешней программе (например, RadioBOSS) — обменом файлом или WebSocket.</div>
-  <div class="optrow">
-    <label><input type="checkbox" id="opt_outvu">Индикатор выхода</label>
-    <button type="button" class="hintbtn" id="hintbtn_out" title="Правило привязки" aria-label="Показать правило привязки индикатора выхода">!</button>
+  <div class="optrow rules">
+    <span class="vurules">Правила привязки:</span>
+    <span class="vurulebtns">
+      <button type="button" class="hintbtn lbl" id="hintbtn_in" data-tip="Уровень сигнала на входе программы: линейный вход или микрофон (L/R)" title="Уровень сигнала на входе программы (L/R)" aria-label="Подсказка: индикатор входа">IN ?</button>
+      <button type="button" class="hintbtn lbl" id="hintbtn_out" data-tip="Уровень сигнала после мастер-громкости: в эфир или на колонки (L/R)" title="Уровень сигнала после мастер-громкости (L/R)" aria-label="Подсказка: индикатор выхода">OUT ?</button>
+      <button type="button" class="hintbtn lbl" id="hintbtn_mic" data-tip="Уровень сигнала с микрофона: getUserMedia, микрофонный вход (L/R)" title="Уровень сигнала с микрофона (L/R)" aria-label="Подсказка: индикатор микрофона">MIC ?</button>
+      <button type="button" class="hintbtn lbl" id="hintbtn_aux" data-tip="Уровень вспомогательного входа: телефон, плеер, процессор эффектов (L/R)" title="Уровень вспомогательного входа (L/R)" aria-label="Подсказка: индикатор AUX">AUX ?</button>
+    </span>
   </div>
-  <div id="vuouthint" hidden>Правило привязки индикатора ВЫХОД: он показывает уровень сигнала после обработки — то, что уходит в эфир или на колонки. Подключение: мастер-выход программы — на линейный вход записывающего или передающего устройства. Если включены оба индикатора, ВХОД показывает сигнал до регуляторов, а ВЫХОД — после мастер-громкости: так видно, как сама программа влияет на уровень.</div>
-  <div class="optrow">
-    <label><input type="checkbox" id="opt_micvu">Индикатор микрофона</label>
-    <button type="button" class="hintbtn" id="hintbtn_mic" title="Правило привязки" aria-label="Показать правило привязки индикатора микрофона">!</button>
-  </div>
-  <div id="vumichint" hidden>Правило привязки индикатора MIC: он показывает уровень сигнала с микрофона — прямой вход программы. Подключение: микрофон — на микрофонный вход звуковой карты или интерфейса; в браузере источник берётся через getUserMedia с выбором микрофонного устройства. Левый столбец — левый канал (L), правый — правый (R); два верхних красных диода — зона перегрузки, пик не должен попадать в неё. Микрофонный сигнал тише линейного: следите за входным усилением, чтобы уровень не залипал внизу столбца.</div>
-  <div class="optrow">
-    <label><input type="checkbox" id="opt_auxvu">Индикатор AUX</label>
-    <button type="button" class="hintbtn" id="hintbtn_aux" title="Правило привязки" aria-label="Показать правило привязки индикатора AUX">!</button>
-  </div>
-  <div id="vuauxhint" hidden>Правило привязки индикатора AUX: он показывает уровень вспомогательного источника — второй вход программы помимо основного. Подключение: внешний источник (телефон, плеер, процессор эффектов) — на свободный линейный вход микшера или звуковой карты. Левый столбец — левый канал (L), правый — правый (R); два верхних красных диода — зона перегрузки, пик не должен попадать в неё. AUX удобен для контроля сигнала, который идёт в обход основного тракта: так видно, что подмешивается в эфир дополнительно.</div>
+  
   <label><input type="checkbox" id="opt_weather">Табло погоды</label>
   <label><input type="checkbox" id="opt_cityname">Название города</label>
     <label>Яркость <input type="range" id="opt_bright" min="40" max="110" step="5"> <span id="brightval">100%</span></label>
@@ -254,11 +251,13 @@ let DIMB_DIGITS = 0.07; // единая яркость тёмной подлож
 
 // Настройки из панели управления, хранятся в localStorage
 const DWELL_S = 5; // выдержка кадра табла погоды: фиксированные 5 с (регулятор убран из панели)
-const DEF_OPT = { h24:true, secs:true, dim:true, ring:true, reds:true, weather:true, cityName:true, city:-1, bright:100, gps:false, devtime:false, track:false, inVU:true, outVU:true, micVU:true, auxVU:true }; // city -1 — город не выбран; devtime — время всегда по устройству
+const DEF_OPT = { h24:true, secs:true, dim:true, ring:true, reds:true, weather:true, cityName:true, city:-1, bright:100, gps:false, devtime:false, track:false, inVU:false, outVU:false, micVU:false, auxVU:false }; // city -1 — город не выбран; devtime — время всегда по устройству
 let OPT = Object.assign({}, DEF_OPT);
 try { Object.assign(OPT, JSON.parse(localStorage.getItem('wc_opt') || '{}')); } catch (e) {}
+OPT.inVU = OPT.outVU = OPT.micVU = OPT.auxVU = false; // индикация всегда стартует выключенной
 function saveOpt() {
-  try { localStorage.setItem('wc_opt', JSON.stringify(OPT)); } catch (e) {}
+  const o = Object.assign({}, OPT); delete o.inVU; delete o.outVU; delete o.micVU; delete o.auxVU; // индикация не сохраняется: при запуске она всегда выключена
+  try { localStorage.setItem('wc_opt', JSON.stringify(o)); } catch (e) {}
 }
 delete OPT.dwell; // прежнее сохранённое значение выдержки не используется
 delete OPT.pulse; // прежнее сохранённое значение пульса не используется: свечение везде постоянное
@@ -2359,9 +2358,14 @@ const TOGGLES = [
   ['opt_ring', 'ring'], ['opt_reds', 'reds'],
   ['opt_weather', 'weather'], ['opt_cityname', 'cityName'],
   ['opt_gps', 'gps'], ['opt_devtime', 'devtime'], ['opt_track', 'track'],
-  ['opt_invu', 'inVU'], ['opt_outvu', 'outVU'],
-  ['opt_micvu', 'micVU'], ['opt_auxvu', 'auxVU']
 ];
+// Включение индикаторов: одна галочка включает и выключает все четыре индикатора сразу.
+const vuMaster = document.getElementById('opt_vu');
+vuMaster.checked = !!(OPT.inVU || OPT.outVU || OPT.micVU || OPT.auxVU); // при запуске — снята: индикация всегда выключена
+vuMaster.addEventListener('change', () => {
+  OPT.inVU = OPT.outVU = OPT.micVU = OPT.auxVU = vuMaster.checked;
+  saveOpt();
+});
 // Галочка «Время по устройству»: при смене режима сразу обновляем отметку времени в строке статуса
 const devtimeEl = document.getElementById('opt_devtime');
 devtimeEl.addEventListener('change', () => {
@@ -2373,25 +2377,45 @@ for (const [id, key] of TOGGLES) {
   el.checked = !!OPT[key];
   el.addEventListener('change', () => { OPT[key] = el.checked; saveOpt(); });
 }
-// Правила привязки: спрятаны в кнопке «!» рядом с включателем индикатора.
-// Нажатие показывает правило, повторное — прячет; сама галочка на правило не влияет.
-const vuInHint = document.getElementById('vuinhint');
-const vuOutHint = document.getElementById('vuouthint');
-function bindHintBtn(btnId, hintEl) {
-  const btn = document.getElementById(btnId);
-  btn.addEventListener('click', () => {
-    const open = hintEl.hidden; // было скрыто — открываем (и наоборот)
-    hintEl.hidden = !open;
-    btn.classList.toggle('on', open);
-    btn.title = open ? 'Скрыть правило привязки' : 'Правило привязки';
-  });
+// Правила привязки: короткая всплывающая подсказка у кнопки «?».
+// Наведение мыши показывает подсказку, увод курсора — прячет; клик закрепляет,
+// повторный клик, клик мимо или Esc — снова прячет. Галочка «Включение индикаторов» на подсказки не влияет.
+const vuTip = document.createElement('div');
+vuTip.id = 'vutip';
+document.body.appendChild(vuTip);
+let vuTipBtn = null, vuTipPinned = false;
+function vuTipShow(btn, pin) {
+  const tip = btn.dataset.tip || '';
+  if (!tip) return;
+  vuTip.textContent = tip;
+  vuTipBtn = btn; vuTipPinned = !!pin;
+  btn.classList.toggle('on', vuTipPinned);
+  vuTip.classList.add('show');
+  const r = btn.getBoundingClientRect(), t = vuTip.getBoundingClientRect();
+  let x = Math.round(r.left + r.width / 2 - t.width / 2);       // центр подсказки над кнопкой
+  x = Math.max(8, Math.min(window.innerWidth - t.width - 8, x));
+  let y = Math.round(r.top - t.height - 8);                     // сверху; не влезает — снизу
+  if (y < 8) y = Math.round(r.bottom + 8);
+  vuTip.style.left = x + 'px';
+  vuTip.style.top = y + 'px';
 }
-bindHintBtn('hintbtn_in', vuInHint);
-bindHintBtn('hintbtn_out', vuOutHint);
-const vuMicHint = document.getElementById('vumichint');
-const vuAuxHint = document.getElementById('vuauxhint');
-bindHintBtn('hintbtn_mic', vuMicHint);
-bindHintBtn('hintbtn_aux', vuAuxHint);
+function vuTipHide() {
+  vuTip.classList.remove('show');
+  if (vuTipBtn) vuTipBtn.classList.remove('on');
+  vuTipBtn = null; vuTipPinned = false;
+}
+document.querySelectorAll('.hintbtn[data-tip]').forEach(btn => {
+  btn.addEventListener('mouseenter', () => { if (!vuTipPinned) vuTipShow(btn, false); });
+  btn.addEventListener('mouseleave', () => { if (!vuTipPinned) vuTipHide(); });
+  btn.addEventListener('focus', () => { if (!vuTipPinned) vuTipShow(btn, false); });
+  btn.addEventListener('blur', () => { if (!vuTipPinned) vuTipHide(); });
+  btn.addEventListener('click', e => {
+    e.stopPropagation();
+    if (vuTipPinned && vuTipBtn === btn) vuTipHide(); else vuTipShow(btn, true);
+  });
+});
+document.addEventListener('click', () => { if (vuTipPinned) vuTipHide(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') vuTipHide(); });
 // GPS-режим: включение запускает слежение, выключение возвращает список городов
 const gpsEl = document.getElementById('opt_gps');
 gpsEl.checked = !!OPT.gps;
