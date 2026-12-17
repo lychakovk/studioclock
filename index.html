@@ -87,6 +87,7 @@
   <label><input type="checkbox" id="opt_weather">Табло погоды</label>
   <label><input type="checkbox" id="opt_cityname">Название города</label>
     <label>Яркость <input type="range" id="opt_bright" min="40" max="110" step="5"> <span id="brightval">100%</span></label>
+  <label>Яркость подложки <input type="range" id="opt_dimb" min="0" max="20" step="1"> <span id="dimbval">7%</span></label>
   <div id="citysearchwrap">
     <input type="text" id="citysearch" placeholder="не выбрано" autocomplete="off">
     <div id="citylist" hidden=""></div>
@@ -188,13 +189,13 @@ const RED   = [255, 45, 30];
 const PALE_RED = [216, 82, 60];
 const DIM_GREEN = [26, 40, 10];
 const DIM_RED   = [54, 12, 8];
-const DIMB = 0.04; // яркость тёмных точек-подложки (кольцо, отметки)
-const DIMB_DIGITS = 0.07; // единая яркость тёмной подложки всех табло: цифры, секунды, погода, город
+let DIMB = 0.07; // единая яркость тёмной подложки: кольцо, отметки и все табло;
+// задаётся ползунком «Яркость подложки», точное значение берётся из настроек ниже (после DEF_OPT)
 
 
 // Настройки из панели управления, хранятся в localStorage
 const DWELL_S = 5; // выдержка кадра табла погоды: фиксированные 5 с (регулятор убран из панели)
-const DEF_OPT = { h24:true, secs:true, dim:true, ring:true, reds:true, weather:true, cityName:true, city:-1, bright:100, gps:false, devtime:false }; // city -1 — город не выбран; devtime — время всегда по устройству
+const DEF_OPT = { h24:true, secs:true, dim:true, ring:true, reds:true, weather:true, cityName:true, city:-1, bright:100, dimb:7, gps:false, devtime:false }; // city -1 — город не выбран; devtime — время всегда по устройству
 let OPT = Object.assign({}, DEF_OPT);
 try { Object.assign(OPT, JSON.parse(localStorage.getItem('wc_opt') || '{}')); } catch (e) {}
 function saveOpt() {
@@ -205,6 +206,7 @@ delete OPT.pulse; // прежнее сохранённое значение пу
 delete OPT.fadeH; delete OPT.fadeM; delete OPT.fadeS; // прежние ползунки плавности удалены: смена цифр мгновенная
 if (!Number.isInteger(OPT.city)) OPT.city = -1; // -1 — город не выбран: табло названия и температуры пустые; верхняя граница проверяется ниже, после объявления CITIES
 let BMULT = Math.max(0.4, Math.min(1.1, OPT.bright / 100)); // ползунок яркости 40-110%
+DIMB = Math.max(0, Math.min(0.3, OPT.dimb / 100)); // яркость тёмной подложки из сохранённых настроек
 
 function led(x, y, r, rgb, bright) {
   const b = Math.max(0, Math.min(1, bright * BMULT));
@@ -1992,9 +1994,9 @@ function frame() {
   const mmStr = String(mm).padStart(2, '0');
   const tBright = 1; // пульс на табло часов и минут отключён: постоянная полная яркость
   const tyMain = cy - side * 0.06 + 3 * ledD; // обратно на три светодиода вверх
-  drawMatrix(hhStr, cx - groupOff, tyMain, cell, GREEN, tBright, false, DIMB_DIGITS);
+  drawMatrix(hhStr, cx - groupOff, tyMain, cell, GREEN, tBright, false, DIMB);
   drawMatrix(':', cx, tyMain, cell, GREEN, tBright, true); // без не горящих диодов
-  drawMatrix(mmStr, cx + groupOff, tyMain, cell, GREEN, tBright, false, DIMB_DIGITS);
+  drawMatrix(mmStr, cx + groupOff, tyMain, cell, GREEN, tBright, false, DIMB);
 
   // --- Табло погоды над строкой ЧЧ:ММ: температура и название города включаются независимо ---
   const cell2 = cell * 0.70; // клетка мелких матриц
@@ -2006,7 +2008,7 @@ function frame() {
     const wBright = 0.9; // постоянная яркость табла погоды: пульс отключён
     const drawTemp = a => {
       // канал температуры: показания из интернета; при сбое сети остаются последние известные
-      drawMatrix(weatherText, cx, wy, cell2, GREEN, wBright * a, false, DIMB_DIGITS);
+      drawMatrix(weatherText, cx, wy, cell2, GREEN, wBright * a, false, DIMB);
     };
     const drawName = a => {
       if (nmNow) {
@@ -2025,7 +2027,7 @@ function frame() {
         if (!two) {
           // одна строка: единый размер, при упоре в круг — плавно ужать, не выходя за круг
           const cl = Math.min(clU, fitCircle(strW(nmNow), dyN - dyCl, rfit));
-          drawMatrix(nmNow, cx, wy + dyCl, cl, GREEN, dName, false, DIMB_DIGITS);
+          drawMatrix(nmNow, cx, wy + dyCl, cl, GREEN, dName, false, DIMB);
         } else {
           // длинное название с дефисом: в две строки по первому тире — часть до тире
           // сверху, часть после — снизу (ПЕТРОПАВЛОВСК / КАМЧАТСКИЙ, РОСТОВ / НА-ДОНУ)
@@ -2035,8 +2037,8 @@ function frame() {
             fitCircle(strW(parts[0]), dyN - dyCl + 4 * cl, rfit),
             fitCircle(strW(parts[1]), dyN - dyCl - 4 * cl, rfit));
           if (fit2 < cl) cl = Math.max(0.2 * cell2, fit2);
-          drawMatrix(parts[0], cx, wy + dyCl - 4 * cl, cl, GREEN, dName, false, DIMB_DIGITS);
-          drawMatrix(parts[1], cx, wy + dyCl + 4 * cl, cl, GREEN, dName, false, DIMB_DIGITS);
+          drawMatrix(parts[0], cx, wy + dyCl - 4 * cl, cl, GREEN, dName, false, DIMB);
+          drawMatrix(parts[1], cx, wy + dyCl + 4 * cl, cl, GREEN, dName, false, DIMB);
         }
       }
     };
@@ -2066,7 +2068,7 @@ function frame() {
   // --- Секунды, мелкая бледная матрица, без наклона ---
   if (OPT.secs) {
     const secText = String(Math.floor(s)).padStart(2, '0');
-    drawMatrix(secText, cx, cy + side * 0.15 + 2 * ledD, cell2, PALE_RED, 0.82, false, DIMB_DIGITS); // спуск на два светодиода
+    drawMatrix(secText, cx, cy + side * 0.15 + 2 * ledD, cell2, PALE_RED, 0.82, false, DIMB); // спуск на два светодиода
   }
 
   requestAnimationFrame(frame);
@@ -2136,6 +2138,29 @@ brightEl.addEventListener('wheel', e => {
   if (v === OPT.bright) return; // на пределе не мешаем прокрутке панели
   brightEl.value = v;
   brightEl.dispatchEvent(new Event('input'));
+}, { passive: false });
+
+// Ползунок яркости тёмной подложки: единая яркость незажжённых диодов
+// кольца, красных отметок и всех матричных табло (цифры, секунды, погода, город).
+const dimbEl = document.getElementById('opt_dimb');
+const dimbVal = document.getElementById('dimbval');
+dimbEl.value = OPT.dimb;
+dimbVal.textContent = OPT.dimb + '%';
+dimbEl.addEventListener('input', () => {
+  OPT.dimb = +dimbEl.value;
+  DIMB = Math.max(0, Math.min(0.3, OPT.dimb / 100));
+  dimbVal.textContent = OPT.dimb + '%';
+  saveOpt();
+});
+
+// Регулировка яркости подложки колёсиком мыши при наведении на её регулятор.
+dimbEl.addEventListener('wheel', e => {
+  e.preventDefault(); // колесо на ползунке регулирует яркость подложки, а не прокручивает панель
+  const step = 1; // шаг за один щелчок колеса, %
+  const v = Math.max(0, Math.min(20, OPT.dimb + (e.deltaY < 0 ? step : -step)));
+  if (v === OPT.dimb) return; // на пределе не мешаем прокрутке панели
+  dimbEl.value = v;
+  dimbEl.dispatchEvent(new Event('input'));
 }, { passive: false });
 
 // Выбор города: мгновенный запрос погоды по координатам выбранного города
