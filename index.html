@@ -86,8 +86,8 @@
   <label><input type="checkbox" id="opt_reds">Красные отметки</label>
   <label><input type="checkbox" id="opt_weather">Табло погоды</label>
   <label><input type="checkbox" id="opt_cityname">Название города</label>
+  <label><input type="checkbox" id="opt_track">Табло трека</label>
     <label>Яркость <input type="range" id="opt_bright" min="40" max="110" step="5"> <span id="brightval">100%</span></label>
-  <label>Яркость подложки <input type="range" id="opt_dimb" min="0" max="20" step="1"> <span id="dimbval">7%</span></label>
   <div id="citysearchwrap">
     <input type="text" id="citysearch" placeholder="не выбрано" autocomplete="off">
     <div id="citylist" hidden=""></div>
@@ -96,6 +96,11 @@
   <label><input type="checkbox" id="opt_gps">GPS-местоположение</label>
   <span id="gpsstate">GPS: выключен</span>
   <div id="gpsaddr"></div>
+  <div class="sortrow" id="trackwrap">
+    <button type="button" class="sortbtn" id="trackpick">Выбрать файл трека</button>
+    <span id="trackstate">файл не выбран</span>
+  </div>
+  <input type="file" id="trackfileinput" accept=".txt,text/plain" hidden="">
   <div id="edwrap">
     <div><button type="button" class="sortbtn on" id="edtoggle">Редактор светодиодов ▾</button></div>
     <div id="edbody" hidden="">
@@ -132,6 +137,7 @@ resize();
 
 // Матрица цифр 5x7
 const DIGITS = {
+  ' ': ["00000","00000","00000","00000","00000"],
   '0': ["01110","10001","10001","10001","10001","10001","01110"],
   '1': ["00100","01100","00100","00100","00100","00100","01110"],
   '2': ["01110","10001","00001","00010","00100","01000","11111"],
@@ -189,13 +195,13 @@ const RED   = [255, 45, 30];
 const PALE_RED = [216, 82, 60];
 const DIM_GREEN = [26, 40, 10];
 const DIM_RED   = [54, 12, 8];
-let DIMB = 0.07; // единая яркость тёмной подложки: кольцо, отметки и все табло;
-// задаётся ползунком «Яркость подложки», точное значение берётся из настроек ниже (после DEF_OPT)
+const DIMB = 0.04; // яркость тёмных точек-подложки (кольцо, отметки)
+const DIMB_DIGITS = 0.07; // единая яркость тёмной подложки всех табло: цифры, секунды, погода, город
 
 
 // Настройки из панели управления, хранятся в localStorage
 const DWELL_S = 5; // выдержка кадра табла погоды: фиксированные 5 с (регулятор убран из панели)
-const DEF_OPT = { h24:true, secs:true, dim:true, ring:true, reds:true, weather:true, cityName:true, city:-1, bright:100, dimb:7, gps:false, devtime:false }; // city -1 — город не выбран; devtime — время всегда по устройству
+const DEF_OPT = { h24:true, secs:true, dim:true, ring:true, reds:true, weather:true, cityName:true, city:-1, bright:100, gps:false, devtime:false, track:false }; // city -1 — город не выбран; devtime — время всегда по устройству
 let OPT = Object.assign({}, DEF_OPT);
 try { Object.assign(OPT, JSON.parse(localStorage.getItem('wc_opt') || '{}')); } catch (e) {}
 function saveOpt() {
@@ -206,7 +212,6 @@ delete OPT.pulse; // прежнее сохранённое значение пу
 delete OPT.fadeH; delete OPT.fadeM; delete OPT.fadeS; // прежние ползунки плавности удалены: смена цифр мгновенная
 if (!Number.isInteger(OPT.city)) OPT.city = -1; // -1 — город не выбран: табло названия и температуры пустые; верхняя граница проверяется ниже, после объявления CITIES
 let BMULT = Math.max(0.4, Math.min(1.1, OPT.bright / 100)); // ползунок яркости 40-110%
-DIMB = Math.max(0, Math.min(0.3, OPT.dimb / 100)); // яркость тёмной подложки из сохранённых настроек
 
 function led(x, y, r, rgb, bright) {
   const b = Math.max(0, Math.min(1, bright * BMULT));
@@ -247,6 +252,7 @@ function drawMatrix(text, cx, cy, cell, rgb, baseBright, hideDim, dimB) {
     const ch = chars[ci];
     const rows = DIGITS[ch] || DIGITS['0'];
     const w = widths[ci];
+    if (ch === ' ') { x0 += w * cell + gap; continue; } // пробел: глиф пустой, зазор по ширине
     // высота буквы берётся из её матрицы (5–9 рядов), сама буква центрируется по вертикали
     const n = rows.length;
     const y0 = cy - (n * cell) / 2;
@@ -1911,6 +1917,141 @@ setInterval(() => {
   }
 }, 1000);
 
+// --- Табло трека: RadioBOSS сохраняет «Исполнитель - Название» в текстовый файл
+// (Настройки → Отчеты → «Сохранять название играющего трека в файл»), часы читают
+// этот файл и показывают его на матрице. Чтение через File System Access API:
+// файл выбирается один раз, дальше перечитывается с диска без диалогов.
+let trackText = ''; // последняя строка трека, приведённая к шрифту матрицы
+let trackHandle = null; // дескриптор файла (File System Access API) или обёртка над File
+let trackErr = 0; // счётчик неудачных чтений подряд
+const TRACK_PICK_BTN = document.getElementById('trackpick');
+const TRACK_STATE_EL = document.getElementById('trackstate');
+const TRACK_FALLBACK_INPUT = document.getElementById('trackfileinput');
+const setTrackState = t => { TRACK_STATE_EL.textContent = t; };
+
+// Дескриптор файла живёт в IndexedDB: localStorage его хранить не умеет.
+const TRACK_DB = 'wc-db', TRACK_STORE = 'handles';
+function trackIdbOpen() {
+  return new Promise((res, rej) => {
+    const rq = indexedDB.open(TRACK_DB, 1);
+    rq.onupgradeneeded = () => rq.result.createObjectStore(TRACK_STORE);
+    rq.onsuccess = () => res(rq.result);
+    rq.onerror = () => rej(rq.error);
+  });
+}
+async function trackIdbPut(v) {
+  const db = await trackIdbOpen();
+  return new Promise((res, rej) => {
+    const tx = db.transaction(TRACK_STORE, 'readwrite');
+    tx.objectStore(TRACK_STORE).put(v, 'trackfile');
+    tx.oncomplete = () => { db.close(); res(); };
+    tx.onerror = () => { db.close(); rej(tx.error); };
+  });
+}
+async function trackIdbGet() {
+  const db = await trackIdbOpen();
+  return new Promise((res, rej) => {
+    const tx = db.transaction(TRACK_STORE, 'readonly');
+    const rq = tx.objectStore(TRACK_STORE).get('trackfile');
+    rq.onsuccess = () => { db.close(); res(rq.result); };
+    rq.onerror = () => { db.close(); rej(rq.error); };
+  });
+}
+
+// Латиница приводится к кириллице: в шрифте матрицы латинских букв нет.
+// Распространённая схема транслитерации, двузначные сочетания разбираются первыми.
+function translitRu(s) {
+  const PAIRS = { SHCH: 'Щ', ZH: 'Ж', KH: 'Х', TS: 'Ц', CH: 'Ч', SH: 'Ш', YU: 'Ю', YA: 'Я' };
+  const ONE = { A: 'А', B: 'Б', C: 'К', D: 'Д', E: 'Е', F: 'Ф', G: 'Г', H: 'Х', I: 'И', J: 'Й', K: 'К', L: 'Л', M: 'М', N: 'Н', O: 'О', P: 'П', Q: 'К', R: 'Р', S: 'С', T: 'Т', U: 'У', V: 'В', W: 'В', X: 'Х', Y: 'Ы', Z: 'З' };
+  let out = '';
+  for (let i = 0; i < s.length; i++) {
+    const two = PAIRS[s.slice(i, i + 4)] || PAIRS[s.slice(i, i + 3)] || null;
+    if (two) { out += two; i += (s.slice(i, i + 4) in PAIRS ? 3 : 2); continue; }
+    const one = ONE[s[i]];
+    out += one !== undefined ? one : s[i];
+  }
+  return out;
+}
+
+async function readTrackFile() {
+  if (!trackHandle) return;
+  try {
+    const file = await trackHandle.getFile();
+    const buf = await file.arrayBuffer();
+    let text = new TextDecoder('utf-8').decode(buf);
+    if (text.indexOf('\uFFFD') >= 0) {
+      // RadioBOSS может писать файл в ANSI (Windows-1251) — пробуем эту кодировку
+      try { text = new TextDecoder('windows-1251').decode(buf); } catch (e) {}
+    }
+    const line = (text.split(/\r?\n/).find(l => l.trim()) || '').trim();
+    if (!line) return; // пустой файл: на табло остаётся предыдущий трек
+    const hi = line.indexOf('-');
+    const norm = hi > 0 && hi < line.length - 1
+      ? line.slice(0, hi).trim() + ' - ' + line.slice(hi + 1).trim()
+      : line;
+    trackText = [...translitRu(norm.toUpperCase())].filter(ch => ch === ' ' || DIGITS[ch]).join('');
+    if (trackErr > 0) { trackErr = 0; if (trackHandle.name) setTrackState('файл: ' + trackHandle.name); }
+  } catch (e) {
+    trackErr++;
+    if (trackErr === 5) setTrackState('файл трека недоступен');
+  }
+}
+
+TRACK_PICK_BTN.addEventListener('click', async () => {
+  // уже выбранный, но не подтверждённый файл — сначала просим разрешение
+  if (trackHandle && trackHandle.queryPermission) {
+    try {
+      if (await trackHandle.queryPermission({ mode: 'read' }) !== 'granted') {
+        if (await trackHandle.requestPermission({ mode: 'read' }) === 'granted') {
+          await readTrackFile();
+          setTrackState('файл: ' + trackHandle.name);
+          return;
+        }
+      } else {
+        await readTrackFile();
+        setTrackState('файл: ' + trackHandle.name);
+        return;
+      }
+    } catch (e) { /* ниже — обычный выбор файла */ }
+  }
+  if (window.showOpenFilePicker) {
+    try {
+      const [h] = await window.showOpenFilePicker({
+        multiple: false,
+        types: [{ description: 'Текстовый файл трека', accept: { 'text/plain': ['.txt'] } }]
+      });
+      trackHandle = h;
+      try { await trackIdbPut(h); } catch (e) {}
+      await readTrackFile();
+      setTrackState('файл: ' + h.name);
+      return;
+    } catch (e) { /* отмена выбора или запрет — пробуем старый способ */ }
+  }
+  TRACK_FALLBACK_INPUT.click();
+});
+TRACK_FALLBACK_INPUT.addEventListener('change', async e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  trackHandle = { name: f.name, getFile: () => Promise.resolve(f) };
+  await readTrackFile();
+  setTrackState('файл: ' + f.name + ' (после перезагрузки страницы выбрать заново)');
+  e.target.value = '';
+});
+
+// При старте: поднимаем дескриптор из хранилища, если разрешение ещё живо
+(async () => {
+  try {
+    const h = await trackIdbGet();
+    if (!h) return;
+    trackHandle = h;
+    let perm = 'granted';
+    try { perm = await h.queryPermission({ mode: 'read' }); } catch (e) {}
+    if (perm === 'granted') { await readTrackFile(); setTrackState('файл: ' + h.name); }
+    else setTrackState('файл: ' + h.name + ' — нажмите кнопку, чтобы подключить');
+  } catch (e) {}
+})();
+setInterval(readTrackFile, 2000); // RadioBOSS перезаписывает файл при смене трека
+
 function frame() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   // фон часов занимает весь холст: на дисплее 1920x1080 в полном экране
@@ -1994,24 +2135,27 @@ function frame() {
   const mmStr = String(mm).padStart(2, '0');
   const tBright = 1; // пульс на табло часов и минут отключён: постоянная полная яркость
   const tyMain = cy - side * 0.06 + 3 * ledD; // обратно на три светодиода вверх
-  drawMatrix(hhStr, cx - groupOff, tyMain, cell, GREEN, tBright, false, DIMB);
+  drawMatrix(hhStr, cx - groupOff, tyMain, cell, GREEN, tBright, false, DIMB_DIGITS);
   drawMatrix(':', cx, tyMain, cell, GREEN, tBright, true); // без не горящих диодов
-  drawMatrix(mmStr, cx + groupOff, tyMain, cell, GREEN, tBright, false, DIMB);
+  drawMatrix(mmStr, cx + groupOff, tyMain, cell, GREEN, tBright, false, DIMB_DIGITS);
 
   // --- Табло погоды над строкой ЧЧ:ММ: температура и название города включаются независимо ---
   const cell2 = cell * 0.70; // клетка мелких матриц
   const hasTemp = OPT.weather && !!weatherText;
   const nmNow = cityName();
   const hasName = OPT.cityName && !!nmNow;
+  const hasTrack = OPT.track && !!trackText;
   if (hasTemp || hasName) {
     const wy = tyMain - 3.5 * cell - 6.5 * cell2; // зазор около трёх светодиодов над строкой ЧЧ:ММ
     const wBright = 0.9; // постоянная яркость табла погоды: пульс отключён
     const drawTemp = a => {
       // канал температуры: показания из интернета; при сбое сети остаются последние известные
-      drawMatrix(weatherText, cx, wy, cell2, GREEN, wBright * a, false, DIMB);
+      drawMatrix(weatherText, cx, wy, cell2, GREEN, wBright * a, false, DIMB_DIGITS);
     };
-    const drawName = a => {
-      if (nmNow) {
+    // Общий рендер строки на матрице: одна строка или две по первому дефису —
+    // так рисуются и название города, и строка трека «Исполнитель - Название».
+    const drawLine = (text, a) => {
+      if (text) {
         const rfit = (OPT.reds ? redRingR - redR : ringR - ledR) - 0.47 * cell2;
         const dyN = cy - wy;
         const dName = wBright * a;
@@ -2022,53 +2166,51 @@ function frame() {
         // Худший случай — с красными отметками: по нему решаем, сколько строк рисовать,
         // чтобы число строк не менялось от переключения отметок и буквы не прыгали.
         const rfitW = redRingR - redR - 0.47 * cell2;
-        const hp = nmNow.indexOf('-');
-        const two = hp > 0 && hp < nmNow.length - 1 && fitCircle(strW(nmNow), dyN - dyCl, rfitW) < clU;
+        const hp = text.indexOf('-');
+        const two = hp > 0 && hp < text.length - 1 && fitCircle(strW(text), dyN - dyCl, rfitW) < clU;
         if (!two) {
           // одна строка: единый размер, при упоре в круг — плавно ужать, не выходя за круг
-          const cl = Math.min(clU, fitCircle(strW(nmNow), dyN - dyCl, rfit));
-          drawMatrix(nmNow, cx, wy + dyCl, cl, GREEN, dName, false, DIMB);
+          const cl = Math.min(clU, fitCircle(strW(text), dyN - dyCl, rfit));
+          drawMatrix(text, cx, wy + dyCl, cl, GREEN, dName, false, DIMB_DIGITS);
         } else {
           // длинное название с дефисом: в две строки по первому тире — часть до тире
-          // сверху, часть после — снизу (ПЕТРОПАВЛОВСК / КАМЧАТСКИЙ, РОСТОВ / НА-ДОНУ)
-          let parts = [nmNow.slice(0, hp), nmNow.slice(hp + 1)];
+          // сверху, часть после — снизу (ИСПОЛНИТЕЛЬ сверху / НАЗВАНИЕ снизу)
+          let parts = [text.slice(0, hp), text.slice(hp + 1)];
           let cl = clU;
           const fit2 = Math.min(
             fitCircle(strW(parts[0]), dyN - dyCl + 4 * cl, rfit),
             fitCircle(strW(parts[1]), dyN - dyCl - 4 * cl, rfit));
           if (fit2 < cl) cl = Math.max(0.2 * cell2, fit2);
-          drawMatrix(parts[0], cx, wy + dyCl - 4 * cl, cl, GREEN, dName, false, DIMB);
-          drawMatrix(parts[1], cx, wy + dyCl + 4 * cl, cl, GREEN, dName, false, DIMB);
+          drawMatrix(parts[0], cx, wy + dyCl - 4 * cl, cl, GREEN, dName, false, DIMB_DIGITS);
+          drawMatrix(parts[1], cx, wy + dyCl + 4 * cl, cl, GREEN, dName, false, DIMB_DIGITS);
         }
       }
     };
-    if (hasTemp && hasName) {
-      // оба табло включены: выдержка кадра фиксирована 5 с
-      const dwellMs = DWELL_S * 1000;
-      const cyc = (performance.now() - phaseAnchor) % (2 * dwellMs);
-      const FADE = Math.min(250, dwellMs / 4); // мягкий кроссфейд на границе кадра
-      let aTemp = 0, aName = 0;
-      if (cyc < dwellMs) {
-        aTemp = Math.min(1, cyc / FADE, (dwellMs - cyc) / FADE);
-      } else {
-        const local = cyc - dwellMs;
-        aName = Math.min(1, local / FADE, (dwellMs - local) / FADE);
-      }
-      if (aTemp > 0.02) drawTemp(aTemp);
-      if (aName > 0.02) drawName(aName);
-    } else if (hasTemp) {
-      // температура отдельно: кадр горит постоянно, ошибка сети мигает
-      drawTemp(1);
+    const drawName = a => drawLine(nmNow, a);
+    const drawTrack = a => drawLine(trackText, a);
+    const chans = [];
+    if (hasTemp) chans.push(drawTemp);
+    if (hasName) chans.push(drawName);
+    if (hasTrack) chans.push(drawTrack);
+    if (chans.length === 1) {
+      // одно табло: горит постоянно
+      chans[0](1);
     } else {
-      // название города отдельно: горит постоянно, ошибка GPS мигает
-      drawName(1);
+      // несколько табло включены: показ по кругу, выдержка кадра фиксирована 5 с
+      const dwellMs = DWELL_S * 1000;
+      const cyc = (performance.now() - phaseAnchor) % (chans.length * dwellMs);
+      const FADE = Math.min(250, dwellMs / 4); // мягкий кроссфейд на границе кадра
+      const idx = Math.floor(cyc / dwellMs);
+      const local = cyc - idx * dwellMs;
+      const a = Math.min(1, local / FADE, (dwellMs - local) / FADE);
+      if (a > 0.02) chans[idx](a);
     }
   }
 
   // --- Секунды, мелкая бледная матрица, без наклона ---
   if (OPT.secs) {
     const secText = String(Math.floor(s)).padStart(2, '0');
-    drawMatrix(secText, cx, cy + side * 0.15 + 2 * ledD, cell2, PALE_RED, 0.82, false, DIMB); // спуск на два светодиода
+    drawMatrix(secText, cx, cy + side * 0.15 + 2 * ledD, cell2, PALE_RED, 0.82, false, DIMB_DIGITS); // спуск на два светодиода
   }
 
   requestAnimationFrame(frame);
@@ -2087,7 +2229,7 @@ const TOGGLES = [
   ['opt_h24', 'h24'], ['opt_secs', 'secs'], ['opt_dim', 'dim'],
   ['opt_ring', 'ring'], ['opt_reds', 'reds'],
   ['opt_weather', 'weather'], ['opt_cityname', 'cityName'],
-  ['opt_gps', 'gps'], ['opt_devtime', 'devtime']
+  ['opt_gps', 'gps'], ['opt_devtime', 'devtime'], ['opt_track', 'track']
 ];
 // Галочка «Время по устройству»: при смене режима сразу обновляем отметку времени в строке статуса
 const devtimeEl = document.getElementById('opt_devtime');
@@ -2138,29 +2280,6 @@ brightEl.addEventListener('wheel', e => {
   if (v === OPT.bright) return; // на пределе не мешаем прокрутке панели
   brightEl.value = v;
   brightEl.dispatchEvent(new Event('input'));
-}, { passive: false });
-
-// Ползунок яркости тёмной подложки: единая яркость незажжённых диодов
-// кольца, красных отметок и всех матричных табло (цифры, секунды, погода, город).
-const dimbEl = document.getElementById('opt_dimb');
-const dimbVal = document.getElementById('dimbval');
-dimbEl.value = OPT.dimb;
-dimbVal.textContent = OPT.dimb + '%';
-dimbEl.addEventListener('input', () => {
-  OPT.dimb = +dimbEl.value;
-  DIMB = Math.max(0, Math.min(0.3, OPT.dimb / 100));
-  dimbVal.textContent = OPT.dimb + '%';
-  saveOpt();
-});
-
-// Регулировка яркости подложки колёсиком мыши при наведении на её регулятор.
-dimbEl.addEventListener('wheel', e => {
-  e.preventDefault(); // колесо на ползунке регулирует яркость подложки, а не прокручивает панель
-  const step = 1; // шаг за один щелчок колеса, %
-  const v = Math.max(0, Math.min(20, OPT.dimb + (e.deltaY < 0 ? step : -step)));
-  if (v === OPT.dimb) return; // на пределе не мешаем прокрутке панели
-  dimbEl.value = v;
-  dimbEl.dispatchEvent(new Event('input'));
 }, { passive: false });
 
 // Выбор города: мгновенный запрос погоды по координатам выбранного города
