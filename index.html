@@ -2331,6 +2331,11 @@ function togglePanel() {
   panel.hidden = !panel.hidden;
 }
 document.getElementById('panelbtn').addEventListener('click', togglePanel);
+// Клик по часам: если панель управления открыта — закрываем её.
+// Панель и кнопки живут поверх холста, поэтому их собственные нажатия сюда не попадают.
+cv.addEventListener('click', () => {
+  if (!panel.hidden) panel.hidden = true;
+});
 
 // Привязка переключателей панели к настройкам
 const TOGGLES = [
