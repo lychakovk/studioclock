@@ -28,7 +28,7 @@
     background:#1c1c1c; border:1px solid #333; border-radius:8px;
     padding:12px 14px; display:flex; flex-direction:column; gap:8px;
     font:14px "PT Sans", Arial, sans-serif; color:#cfcfcf;
-    width:300px; max-width:300px; box-sizing:border-box;
+    width:350px; max-width:350px; box-sizing:border-box;
     /* панель не выше экрана: лишнее прокручивается внутри */
     max-height:calc(100vh - 64px);
     overflow-y:auto; -webkit-overflow-scrolling:touch;
@@ -41,6 +41,7 @@
   #panel input[type="checkbox"] { accent-color:#a8ff3c; }
   #panel input[type="range"] { accent-color:#a8ff3c; width:96px; flex-shrink:0; }
   #brightval { min-width:44px; text-align:right; color:#a8ff3c; }
+  #dimbval { min-width:44px; text-align:right; color:#a8ff3c; }
   #panel select { background:#262626; color:#cfcfcf; border:1px solid #333; border-radius:4px; padding:3px 6px; font:14px "PT Sans", Arial, sans-serif; max-width:150px; }
   #panel select:disabled { opacity:.45; }
   #panel .sortrow { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
@@ -86,8 +87,8 @@
   <label><input type="checkbox" id="opt_reds">Красные отметки</label>
   <label><input type="checkbox" id="opt_weather">Табло погоды</label>
   <label><input type="checkbox" id="opt_cityname">Название города</label>
-  <label><input type="checkbox" id="opt_track">Табло трека</label>
     <label>Яркость <input type="range" id="opt_bright" min="40" max="110" step="5"> <span id="brightval">100%</span></label>
+    <label>Яркость подложки <input type="range" id="opt_dimb" min="0" max="20" step="1"> <span id="dimbval">7%</span></label>
   <div id="citysearchwrap">
     <input type="text" id="citysearch" placeholder="не выбрано" autocomplete="off">
     <div id="citylist" hidden=""></div>
@@ -97,6 +98,7 @@
   <span id="gpsstate">GPS: выключен</span>
   <div id="gpsaddr"></div>
   <div class="sortrow" id="trackwrap">
+    <label><input type="checkbox" id="opt_track">Табло трека</label>
     <button type="button" class="sortbtn" id="trackpick">Выбрать файл трека</button>
     <span id="trackstate">файл не выбран</span>
   </div>
@@ -195,8 +197,8 @@ const RED   = [255, 45, 30];
 const PALE_RED = [216, 82, 60];
 const DIM_GREEN = [26, 40, 10];
 const DIM_RED   = [54, 12, 8];
-const DIMB = 0.04; // яркость тёмных точек-подложки (кольцо, отметки)
-const DIMB_DIGITS = 0.07; // единая яркость тёмной подложки всех табло: цифры, секунды, погода, город
+let DIMB = 0.07; // яркость тёмных точек-подложки (кольцо, отметки): живёт от ползунка «Яркость подложки»
+let DIMB_DIGITS = 0.07; // единая яркость тёмной подложки всех табло: цифры, секунды, погода, город, трек
 
 
 // Настройки из панели управления, хранятся в localStorage
@@ -212,6 +214,8 @@ delete OPT.pulse; // прежнее сохранённое значение пу
 delete OPT.fadeH; delete OPT.fadeM; delete OPT.fadeS; // прежние ползунки плавности удалены: смена цифр мгновенная
 if (!Number.isInteger(OPT.city)) OPT.city = -1; // -1 — город не выбран: табло названия и температуры пустые; верхняя граница проверяется ниже, после объявления CITIES
 let BMULT = Math.max(0.4, Math.min(1.1, OPT.bright / 100)); // ползунок яркости 40-110%
+if (typeof OPT.dimb !== 'number' || OPT.dimb < 0 || OPT.dimb > 20) OPT.dimb = 7; // ползунок «Яркость подложки» 0-20%; прежний вид табло — 7%
+DIMB = DIMB_DIGITS = OPT.dimb / 100;
 
 function led(x, y, r, rgb, bright) {
   const b = Math.max(0, Math.min(1, bright * BMULT));
@@ -2280,6 +2284,28 @@ brightEl.addEventListener('wheel', e => {
   if (v === OPT.bright) return; // на пределе не мешаем прокрутке панели
   brightEl.value = v;
   brightEl.dispatchEvent(new Event('input'));
+}, { passive: false });
+
+// Ползунок «Яркость подложки»: единая величина для кольца, красных отметок
+// и тёмных матриц всех табло. На нуле подложка полностью исчезает.
+const dimbEl = document.getElementById('opt_dimb');
+const dimbVal = document.getElementById('dimbval');
+dimbEl.value = OPT.dimb;
+dimbVal.textContent = OPT.dimb + '%';
+dimbEl.addEventListener('input', () => {
+  OPT.dimb = +dimbEl.value;
+  DIMB = DIMB_DIGITS = OPT.dimb / 100;
+  dimbVal.textContent = OPT.dimb + '%';
+  saveOpt();
+});
+// Регулировка колёсиком мыши — как у общей яркости: один щелчок колеса = 1%
+dimbEl.addEventListener('wheel', e => {
+  e.preventDefault(); // колесо на ползунке меняет подложку, а не прокручивает панель
+  const step = 1;
+  const v = Math.max(0, Math.min(20, OPT.dimb + (e.deltaY < 0 ? step : -step)));
+  if (v === OPT.dimb) return; // на пределе не мешаем прокрутке панели
+  dimbEl.value = v;
+  dimbEl.dispatchEvent(new Event('input'));
 }, { passive: false });
 
 // Выбор города: мгновенный запрос погоды по координатам выбранного города
