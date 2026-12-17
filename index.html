@@ -154,6 +154,11 @@ const DIGITS = {
   '-': ["00000","00000","00000","01110","00000","00000","00000"],
   '°': ["00000","00100","01010","00100","00000","00000","00000"],
   'E': ["11111","10000","10000","11110","10000","10000","11111"],
+  'N': ["10001","11001","11001","10101","10011","10011","10001"],
+  'O': ["01110","10001","10001","10001","10001","10001","01110"],
+  'T': ["11111","00100","00100","00100","00100","00100","00100"],
+  'I': ["01110","00100","00100","00100","00100","00100","01110"],
+  'L': ["10000","10000","10000","10000","10000","10000","11111"],
   'А': ["01110","10001","10001","11111","10001","10001","10001"],
   'Б': ["11111","10000","10000","11110","10001","10001","11110"],
   'В': ["11110","10001","10001","11110","10001","10001","11110"],
@@ -1988,7 +1993,7 @@ async function readTrackFile() {
       try { text = new TextDecoder('windows-1251').decode(buf); } catch (e) {}
     }
     const line = (text.split(/\r?\n/).find(l => l.trim()) || '').trim();
-    if (!line) return; // пустой файл: на табло остаётся предыдущий трек
+    if (!line) { trackText = 'NO TITLE'; return; } // пустой файл или RadioBOSS ничего не играет: «NO TITLE»
     const hi = line.indexOf('-');
     const norm = hi > 0 && hi < line.length - 1
       ? line.slice(0, hi).trim() + ' - ' + line.slice(hi + 1).trim()
@@ -1997,7 +2002,7 @@ async function readTrackFile() {
     if (trackErr > 0) { trackErr = 0; if (trackHandle.name) setTrackState('файл: ' + trackHandle.name); }
   } catch (e) {
     trackErr++;
-    if (trackErr === 5) setTrackState('файл трека недоступен');
+    if (trackErr === 5) { setTrackState('файл трека недоступен'); trackText = 'NO TITLE'; }
   }
 }
 
@@ -2149,7 +2154,7 @@ function frame() {
   const nmNow = cityName();
   const hasName = OPT.cityName && !!nmNow;
   const hasTrack = OPT.track && !!trackText;
-  if (hasTemp || hasName) {
+  if (hasTemp || hasName || hasTrack) {
     const wy = tyMain - 3.5 * cell - 6.5 * cell2; // зазор около трёх светодиодов над строкой ЧЧ:ММ
     const wBright = 0.9; // постоянная яркость табла погоды: пульс отключён
     const drawTemp = a => {
