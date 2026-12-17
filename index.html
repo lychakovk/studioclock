@@ -91,6 +91,7 @@
     <input type="text" id="citysearch" placeholder="не выбрано" autocomplete="off">
     <div id="citylist" hidden=""></div>
   </div>
+  <label><input type="checkbox" id="opt_devtime">Время по устройству</label>
   <label><input type="checkbox" id="opt_gps">GPS-местоположение</label>
   <span id="gpsstate">GPS: выключен</span>
   <div id="gpsaddr"></div>
@@ -193,7 +194,7 @@ const DIMB_DIGITS = 0.07; // единая яркость тёмной подло
 
 // Настройки из панели управления, хранятся в localStorage
 const DWELL_S = 5; // выдержка кадра табла погоды: фиксированные 5 с (регулятор убран из панели)
-const DEF_OPT = { h24:true, secs:true, dim:true, ring:true, reds:true, weather:true, cityName:true, city:-1, bright:100, gps:false }; // city -1 — город не выбран
+const DEF_OPT = { h24:true, secs:true, dim:true, ring:true, reds:true, weather:true, cityName:true, city:-1, bright:100, gps:false, devtime:false }; // city -1 — город не выбран; devtime — время всегда по устройству
 let OPT = Object.assign({}, DEF_OPT);
 try { Object.assign(OPT, JSON.parse(localStorage.getItem('wc_opt') || '{}')); } catch (e) {}
 function saveOpt() {
@@ -1580,6 +1581,14 @@ if (OPT.city >= 0 && typeof tzCache['c' + OPT.city] === 'number') {
   cityTz = tzCache['c' + OPT.city];
   cityTzName = tzCache['n' + OPT.city] || '';
 }
+// Текст отметки о режиме времени в строке статуса: зависит от галочки «Время по устройству».
+// Возвращает null, когда отметку показывать нечего (город не выбран или пояс ещё неизвестен).
+function tzStatusText() {
+  if (OPT.city < 0 || cityTz === null) return null;
+  const h = Math.round(cityTz / 3600), sgn = h < 0 ? '−' : '+';
+  const tz = (cityTzName || CITIES[OPT.city][0]) + ' (UTC' + sgn + h + ')';
+  return OPT.devtime ? 'время по устройству; пояс города: ' + tz : 'время по поясу города: ' + tz;
+}
 let weatherText = '';   // кадр температуры: последние показания из интернета
 let weatherOk = false;  // есть свежие показания с сети или нет
 // Кэш погоды по городам: при переключении города на табло сразу встают последние
@@ -1879,8 +1888,8 @@ async function loadWeather() {
         tzCache['c' + OPT.city] = cityTz;
         tzCache['n' + OPT.city] = cityTzName;
         try { localStorage.setItem('wc_citytz', JSON.stringify(tzCache)); } catch (e) {}
-        const h = Math.round(cityTz / 3600), sgn = h < 0 ? '−' : '+';
-        setGpsState('время по поясу города: ' + (cityTzName || CITIES[OPT.city][0]) + ' (UTC' + sgn + h + ')');
+        const tzs = tzStatusText();
+        if (tzs) setGpsState(tzs);
       }
     }
   } catch (e) {
@@ -1918,8 +1927,9 @@ function frame() {
   const cx = W / 2, cy = H / 2;
 
   // время по часовому поясу города с табло; пока город не выбран — время идёт по устройству.
-  // Смещение приходит из ответа погодного сервиса и кэшируется
-  const now = (cityTz !== null)
+  // Смещение приходит из ответа погодного сервиса и кэшируется.
+  // Галочка «Время по устройству» перекрывает пояс: табло всегда показывает время устройства.
+  const now = (cityTz !== null && !OPT.devtime)
     ? new Date(Date.now() + cityTz * 1000 + new Date().getTimezoneOffset() * 60000)
     : new Date();
   const hh = now.getHours();
@@ -2075,8 +2085,14 @@ const TOGGLES = [
   ['opt_h24', 'h24'], ['opt_secs', 'secs'], ['opt_dim', 'dim'],
   ['opt_ring', 'ring'], ['opt_reds', 'reds'],
   ['opt_weather', 'weather'], ['opt_cityname', 'cityName'],
-  ['opt_gps', 'gps']
+  ['opt_gps', 'gps'], ['opt_devtime', 'devtime']
 ];
+// Галочка «Время по устройству»: при смене режима сразу обновляем отметку времени в строке статуса
+const devtimeEl = document.getElementById('opt_devtime');
+devtimeEl.addEventListener('change', () => {
+  const tzs = tzStatusText();
+  if (tzs) setGpsState(tzs);
+});
 for (const [id, key] of TOGGLES) {
   const el = document.getElementById(id);
   el.checked = !!OPT[key];
