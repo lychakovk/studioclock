@@ -1950,7 +1950,7 @@ setInterval(() => {
 // (Настройки → Отчеты → «Сохранять название играющего трека в файл»), часы читают
 // этот файл и показывают его на матрице. Чтение через File System Access API:
 // файл выбирается один раз, дальше перечитывается с диска без диалогов.
-let trackText = 'NO FILE'; // строка трека на матрице; пока файл не выбран — «NO FILE»
+let trackText = 'НЕТ ФАЙЛА'; // строка трека на матрице; пока файл не выбран — «НЕТ ФАЙЛА»
 let trackHandle = null; // дескриптор файла (File System Access API) или обёртка над File
 let trackErr = 0; // счётчик неудачных чтений подряд
 const TRACK_PICK_BTN = document.getElementById('trackpick');
@@ -2000,7 +2000,7 @@ async function readTrackFile() {
       try { text = new TextDecoder('windows-1251').decode(buf); } catch (e) {}
     }
     const line = (text.split(/\r?\n/).find(l => l.trim()) || '').trim();
-    if (!line) { trackText = 'NO TITLE'; return; } // пустой файл или RadioBOSS ничего не играет: «NO TITLE»
+    if (!line) { trackText = 'НЕТ НАЗВАНИЯ'; return; } // пустой файл или RadioBOSS ничего не играет: «НЕТ НАЗВАНИЯ»
     const hi = line.indexOf('-');
     const norm = hi > 0 && hi < line.length - 1
       ? line.slice(0, hi).trim() + ' - ' + line.slice(hi + 1).trim()
@@ -2009,7 +2009,7 @@ async function readTrackFile() {
     if (trackErr > 0) { trackErr = 0; if (trackHandle.name) setTrackState('файл: ' + trackHandle.name); }
   } catch (e) {
     trackErr++;
-    if (trackErr === 5) { setTrackState('файл трека недоступен'); trackText = 'NO TITLE'; }
+    if (trackErr === 5) { setTrackState('файл трека недоступен'); trackText = 'НЕТ НАЗВАНИЯ'; }
   }
 }
 
