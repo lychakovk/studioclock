@@ -88,7 +88,7 @@
   <label><input type="checkbox" id="opt_cityname">Название города</label>
     <label>Яркость <input type="range" id="opt_bright" min="40" max="110" step="5"> <span id="brightval">100%</span></label>
   <div id="citysearchwrap">
-    <input type="text" id="citysearch" placeholder="Поиск города" autocomplete="off">
+    <input type="text" id="citysearch" placeholder="не выбрано" autocomplete="off">
     <div id="citylist" hidden=""></div>
   </div>
   <label><input type="checkbox" id="opt_gps">GPS-местоположение</label>
@@ -193,7 +193,7 @@ const DIMB_DIGITS = 0.07; // единая яркость тёмной подло
 
 // Настройки из панели управления, хранятся в localStorage
 const DWELL_S = 5; // выдержка кадра табла погоды: фиксированные 5 с (регулятор убран из панели)
-const DEF_OPT = { h24:true, secs:true, dim:true, ring:true, reds:true, weather:true, cityName:true, city:0, bright:100, gps:false };
+const DEF_OPT = { h24:true, secs:true, dim:true, ring:true, reds:true, weather:true, cityName:true, city:-1, bright:100, gps:false }; // city -1 — город не выбран
 let OPT = Object.assign({}, DEF_OPT);
 try { Object.assign(OPT, JSON.parse(localStorage.getItem('wc_opt') || '{}')); } catch (e) {}
 function saveOpt() {
@@ -202,7 +202,7 @@ function saveOpt() {
 delete OPT.dwell; // прежнее сохранённое значение выдержки не используется
 delete OPT.pulse; // прежнее сохранённое значение пульса не используется: свечение везде постоянное
 delete OPT.fadeH; delete OPT.fadeM; delete OPT.fadeS; // прежние ползунки плавности удалены: смена цифр мгновенная
-if (!Number.isInteger(OPT.city) || OPT.city < 0) OPT.city = 0; // верхняя граница проверяется ниже, после объявления CITIES
+if (!Number.isInteger(OPT.city)) OPT.city = -1; // -1 — город не выбран: табло названия и температуры пустые; верхняя граница проверяется ниже, после объявления CITIES
 let BMULT = Math.max(0.4, Math.min(1.1, OPT.bright / 100)); // ползунок яркости 40-110%
 
 function led(x, y, r, rgb, bright) {
@@ -1569,14 +1569,14 @@ const CITIES = [
   ['Данилов', 58.19, 40.17, 'Ярославская область'],
   ['Любим', 57.85, 40.45, 'Ярославская область'],
 ];
-if (OPT.city >= CITIES.length) OPT.city = 0; // сохранённый номер города существует в текущей базе
+if (OPT.city >= CITIES.length) OPT.city = -1; // несуществующий сохранённый номер сбрасываем в «не выбрано»
 // Часовые пояса городов: смещение UTC в секундах приходит из того же ответа Open-Meteo,
 // что и температура, и кэшируется — после перезагрузки время встаёт по городу сразу.
 let cityTz = null;   // пояс выбранного города; null — время идёт по устройству
 let cityTzName = '';
 let tzCache = {};
 try { tzCache = JSON.parse(localStorage.getItem('wc_citytz') || '{}') || {}; } catch (e) { tzCache = {}; }
-if (typeof tzCache['c' + OPT.city] === 'number') {
+if (OPT.city >= 0 && typeof tzCache['c' + OPT.city] === 'number') {
   cityTz = tzCache['c' + OPT.city];
   cityTzName = tzCache['n' + OPT.city] || '';
 }
@@ -1591,6 +1591,7 @@ let phaseAnchor = 0;    // точка отсчёта цикла чередова
 // пункт, если он есть в базе; иначе выбранный в списке город. Название с геокодера на табло
 // не попадает никогда; при потере сигнала остаётся город из базы. Кодов ошибок нет.
 const cityName = () => {
+  if (OPT.city < 0) return ''; // город не выбран — на табло названия ничего не выводим
   if (OPT.gps && locInBase >= 0) return CITIES[locInBase][0].toUpperCase();
   return CITIES[OPT.city][0].toUpperCase();
 };
@@ -1783,6 +1784,7 @@ function onFix(pos) {
 
 
 async function loadWeather() {
+  if (OPT.city < 0) return; // города нет — опрос не запускаем: кадр температуры остаётся пустым
   // погода читается из интернета всегда по городу из базы — тому самому, что выбран
   // в списке и показан на табло названия; GPS служит только для выбора этого города
   const lat = CITIES[OPT.city][1], lon = CITIES[OPT.city][2];
@@ -1819,7 +1821,7 @@ async function loadWeather() {
     weatherOk = false;
   }
 }
-const wInit = weatherCache['c' + OPT.city];
+const wInit = OPT.city >= 0 ? weatherCache['c' + OPT.city] : undefined; // при «не выбрано» стартовых показаний нет
 if (wInit) { weatherText = wInit.text; weatherOk = wInit.ok; } // сохранённые показания — сразу на табло
 loadWeather();
 setInterval(loadWeather, 15 * 1000); // опрос температуры каждые 15 секунд; при возврате сети показания восстановятся
@@ -1848,7 +1850,7 @@ function frame() {
 
   const cx = W / 2, cy = H / 2;
 
-  // время по часовому поясу: приоритет GPS-координаты → выбранный город → устройство.
+  // время по часовому поясу города с табло; пока город не выбран — время идёт по устройству.
   // Смещение приходит из ответа погодного сервиса и кэшируется
   const now = (cityTz !== null)
     ? new Date(Date.now() + cityTz * 1000 + new Date().getTimezoneOffset() * 60000)
