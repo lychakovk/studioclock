@@ -220,7 +220,6 @@ const DIGITS = {
 const GREEN = [168, 255, 60];
 const RED   = [255, 45, 30];
 const PALE_RED = [216, 82, 60];
-const DIM_GREEN = [26, 40, 10];
 const DIM_RED   = [54, 12, 8];
 let DIMB = 0.07; // яркость тёмных точек-подложки (кольцо, отметки): живёт от ползунка «Яркость подложки»
 let DIMB_DIGITS = 0.07; // единая яркость тёмной подложки всех табло: цифры, секунды, погода, город, трек
@@ -2109,13 +2108,13 @@ function frame() {
       const py = cy + ringR * Math.sin(a);
       const q = (i % 15 === 0);                 // каждые 15 секунд: 0, 15, 30, 45
       const rCol = q ? RED : GREEN;             // на четвертях диод красный, между ними зелёный
-      const rDim = q ? DIM_RED : DIM_GREEN;     // тёмная подложка в тон своему цвету
+      
       if (i < si) {
         led(px, py, ledR, rCol, 1); // горит на полную яркость
       } else if (i === si) {
         led(px, py, ledR, rCol, frac); // плавное разгорание текущего диода
       } else if (OPT.dim) {
-        led(px, py, ledR, rDim, DIMB); // минимум: едва угадывается тёмная точка
+        led(px, py, ledR, rCol, DIMB); // минимум: едва угадывается тёмная точка — та же схема, что у табло таймера
       }
     }
   }
@@ -2125,8 +2124,7 @@ function frame() {
   const redRingR = ringR - ledR - redR - side * 0.006; // вплотную к зелёной линии изнутри
   if (OPT.reds) {
     for (let i = 0; i < 60; i += 5) {
-      const cCol  = RED;                      // цвет горящей отметки
-      const cDim  = DIM_RED;                  // цвет тёмной подложки в тон
+      const cCol  = RED;                      // горящая отметка и её тёмная подложка — одним цветом, как у табло таймера
       const a = -Math.PI / 2 + i * (Math.PI * 2 / 60);
       const px = cx + redRingR * Math.cos(a);
       const py = cy + redRingR * Math.sin(a);
@@ -2135,7 +2133,7 @@ function frame() {
       } else if (i === si) {
         led(px, py, redR, cCol, frac);                              // та же вспышка, что у зелёного диода
       } else if (OPT.dim) {
-        led(px, py, redR, cDim, DIMB);                              // минимум: едва угадывается тёмная точка
+        led(px, py, redR, cCol, DIMB);                              // минимум: едва угадывается тёмная точка — та же схема, что у табло таймера
       }
     }
   }
