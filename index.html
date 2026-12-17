@@ -1580,15 +1580,14 @@ if (typeof tzCache['c' + OPT.city] === 'number') {
   cityTz = tzCache['c' + OPT.city];
   cityTzName = tzCache['n' + OPT.city] || '';
 }
-let weatherText = '';   // кадр температуры: показания из интернета, при сбое сети — последние известные
-let weatherOk = false;  // свежие показания или ранее запомненные (кэш)
+let weatherText = '';   // кадр температуры: последние полученные показания сети
+let weatherOk = false;  // зелёные показания или тревожная ошибка
 // Кэш погоды по городам: при переключении города на табло сразу встают последние
 // запомненные показания этого города, не дожидаясь ответа сети; кэш переживает перезагрузку
 let weatherCache = {};
 try { weatherCache = JSON.parse(localStorage.getItem('wc_weather') || '{}') || {}; } catch (e) { weatherCache = {}; }
 let phaseAnchor = 0;    // точка отсчёта цикла чередования кадров
-// название на табло: при включённом GPS — местоположение по координатам (геокодинг),
-// без GPS или до первого ответа геокодера — выбранный город из списка
+// название на табло: при GPS — найденное местоположение, иначе выбранный город
 const cityName = () => (OPT.gps && gpsName ? gpsName : CITIES[OPT.city][0]).toUpperCase();
 function tempText(t) {
   return (t < 0 ? '-' : '') + Math.round(Math.abs(t)) + '°';
@@ -1645,24 +1644,68 @@ let gpsFix = null;       // последний фикс {lat, lon, t}
 let gpsError = false;    // сигнал потерян или доступ запрещён
 let gpsTz = null;        // смещение часового пояса по GPS-координатам, секунды (из Open-Meteo, utc_offset_seconds)
 let gpsTzName = '';      // название пояса для панели, например Europe/Moscow
-let gpsName = '';        // название местоположения по GPS-координатам (обратный геокодинг)
-let gpsNamePos = null;   // координаты, по которым название уже получено: геокодим только при заметном сдвиге
-let gpsGeoTimer = null;  // отложенный или повторный запрос геокодера
 const gpsState = document.getElementById('gpsstate');
-// Последнее местоположение переживает перезагрузку: название и пояс встают сразу,
-// без ожидания новых ответов сети (только при включённом GPS-режиме)
-try {
-  const gl = JSON.parse(localStorage.getItem('wc_gpsloc') || 'null');
-  if (gl && OPT.gps) {
-    gpsName = gl.name || '';
-    if (gl.lat != null && gl.lon != null) gpsNamePos = { lat: gl.lat, lon: gl.lon };
-    if (typeof gl.tz === 'number' && isFinite(gl.tz)) { gpsTz = gl.tz; gpsTzName = gl.tzName || ''; }
-  }
-} catch (e) {}
-
 let gpsMsgToken = 0;     // токены сообщений: отложенные ответы не перебивают более новые действия
 function setGpsState(msg, tok) { if (tok !== undefined && tok !== gpsMsgToken) return; if (gpsState) gpsState.textContent = msg; }
 function freshGpsMsg() { return ++gpsMsgToken; }
+
+// --- Обратная геокодировка: название местоположения по GPS-координатам ---
+// Запрос названия идёт только при интернете и лишь когда координаты сместились
+// больше чем на ~2 км от предыдущего: сеть не дёргается на каждом фиксе.
+let gpsName = '';         // название местоположения: пункт из базы часов или от геокодинга
+let geoLastLat = null, geoLastLon = null;  // координаты последнего запроса геокодинга
+let geoToken = 0;         // токены: ответ устаревшего запроса не перебивает более новый
+const normGps = s => (s || '').toLowerCase().replace(/ё/g, 'е').trim();
+
+// Подбор пункта в поисковой базе часов по названию от геокодинга (регистр и ё/е не различаются)
+function gpsCityIndex(name) {
+  const q = normGps(name);
+  if (!q) return -1;
+  for (let i = 0; i < CITIES.length; i++) if (normGps(CITIES[i][0]) === q) return i;
+  for (let i = 0; i < CITIES.length; i++) { // база может уточнять название (Кирово-Чепецк / Чепецк)
+    const nn = normGps(CITIES[i][0]);
+    if (nn.startsWith(q) || q.startsWith(nn)) return i;
+  }
+  return -1;
+}
+
+async function requestGeoName(lat, lon) {
+  const kLat = 0.018, kLon = 0.018 / (Math.cos(lat * Math.PI / 180) || 1); // ~2 км в градусах
+  if (geoLastLat !== null && Math.abs(lat - geoLastLat) < kLat && Math.abs(lon - geoLastLon) < kLon) return;
+  geoLastLat = lat; geoLastLon = lon;
+  const tok = ++geoToken;
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 8000);
+    const r = await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=' + lat + '&lon=' + lon + '&zoom=10&accept-language=ru', { signal: ctrl.signal });
+    clearTimeout(timer);
+    if (!r.ok || tok !== geoToken) return;
+    const d = await r.json();
+    const a = (d && d.address) || {};
+    const nm = a.city || a.town || a.village || a.hamlet || a.settlement || a.municipality || (d.name || '') || '';
+    if (!nm) return;
+    const idx = gpsCityIndex(nm);
+    if (idx >= 0) {
+      // пункт найден в базе часов: выбираем его как текущий город — время,
+      // температура и название идут по одной записи, как при ручном выборе
+      gpsName = '';
+      try { localStorage.removeItem('wc_gpsname'); } catch (e) {}
+      if (OPT.city !== idx) applyCity(idx);
+      setGpsState('местоположение: ' + cityLabel(idx) + ' (найдено в базе)');
+    } else {
+      gpsName = nm;
+      try { localStorage.setItem('wc_gpsname', JSON.stringify(nm)); } catch (e) {}
+      setGpsState('местоположение: ' + nm + ' (в базе нет)');
+    }
+  } catch (e) { /* сеть недоступна — на табло остаётся прежнее название */ }
+}
+
+// Восстановление после перезагрузки: до первого фикса табло показывает последний
+// известный пункт, не дожидаясь ответа сети
+try {
+  const savedGpsName = JSON.parse(localStorage.getItem('wc_gpsname') || 'null');
+  if (OPT.gps && typeof savedGpsName === 'string' && savedGpsName) gpsName = savedGpsName;
+} catch (e) {}
 
 // При загрузке страницы сразу просим у браузера включить местоположение:
 // диалог разрешения появляется сам, не дожидаясь включения режима GPS
@@ -1742,46 +1785,16 @@ function gpsStop() {
   if (gpsWatchId !== null) { navigator.geolocation.clearWatch(gpsWatchId); gpsWatchId = null; }
   gpsError = false; gpsFix = null;
   gpsTz = null; gpsTzName = ''; // время возвращается к системному поясу устройства
+  gpsName = ''; geoLastLat = null; geoLastLon = null; geoToken++;
+  try { localStorage.removeItem('wc_gpsname'); } catch (e) {}
   setGpsState('GPS: выключен'); // табло погоды не трогаем: оно живёт от интернета
 }
 function onFix(pos) {
   gpsFix = { lat: pos.coords.latitude, lon: pos.coords.longitude, t: Date.now() };
   gpsError = false;
   setGpsState('координаты получены');
+  requestGeoName(pos.coords.latitude, pos.coords.longitude); // название по координатам (только при интернете)
   loadWeather();           // погода и часовой пояс по новым координатам сразу
-  scheduleGpsName();       // название местоположения подтянется по координатам
-}
-
-// Название местоположения по GPS-координатам: обратный геокодер Nominatim.
-// Запрос идёт только при интернете; без сети остаётся прежнее название, без ошибок на табло
-function scheduleGpsName() {
-  if (!OPT.gps || !gpsFix) return;
-  if (gpsNamePos && Math.abs(gpsFix.lat - gpsNamePos.lat) < 0.02 && Math.abs(gpsFix.lon - gpsNamePos.lon) < 0.02) return;
-  if (gpsGeoTimer) return;
-  gpsGeoTimer = setTimeout(geocodeGps, 3000);   // короткая пауза: пусть фикс устоится
-}
-async function geocodeGps() {
-  gpsGeoTimer = null;
-  if (!OPT.gps || !gpsFix || !navigator.onLine) return;
-  const lat = gpsFix.lat, lon = gpsFix.lon;
-  try {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 8000);
-    const r = await fetch('https://nominatim.openstreetmap.org/reverse?lat=' + lat + '&lon=' + lon + '&zoom=10&format=json&accept-language=ru', { signal: ctrl.signal });
-    clearTimeout(timer);
-    if (!r.ok) throw new Error('http ' + r.status);
-    const d = await r.json();
-    const a = d && d.address ? d.address : {};
-    const nm = a.city || a.town || a.village || a.municipality || a.county || a.state || '';
-    if (!nm) return;
-    gpsName = nm;
-    gpsNamePos = { lat: lat, lon: lon };
-    try { localStorage.setItem('wc_gpsloc', JSON.stringify({ name: gpsName, lat: lat, lon: lon, tz: gpsTz, tzName: gpsTzName })); } catch (e) {}
-    setGpsState('местоположение: ' + gpsName);
-  } catch (e) {
-    // сеть недоступна или ответ не пришёл: название остаётся прежним, повтор через минуту
-    if (OPT.gps) gpsGeoTimer = setTimeout(geocodeGps, 60000);
-  }
 }
 
 
@@ -1831,8 +1844,8 @@ async function loadWeather() {
       }
     }
   } catch (e) {
-    // сеть недоступна или ответ испорчен: код ошибки E-01 вместо показаний
-    weatherText = 'E-01';
+    // сеть недоступна или ответ испорчен: на табло остаются последние известные
+    // показания, мигающий код ошибки не выводится — новых данных просто нет
     weatherOk = false;
   }
 }
@@ -1844,7 +1857,7 @@ setInterval(loadWeather, 15 * 1000); // опрос температуры каж
 setInterval(() => {
   if (OPT.gps && gpsWatchId !== null && gpsFix && Date.now() - gpsFix.t > 20000) {
     if (!gpsError) setGpsState('сигнал GPS потерян, ожидание…');
-    gpsError = true; // температура продолжает идти из интернета, название города — из выбранного в списке
+    gpsError = true; // температура идёт по выбранному городу; название на табло остаётся последним известным, без кода ошибки
   }
 }, 1000);
 
@@ -1867,7 +1880,7 @@ function frame() {
 
   // время по часовому поясу: приоритет GPS-координаты → выбранный город → устройство.
   // Смещение приходит из ответа погодного сервиса и кэшируется
-  const now = (OPT.gps && gpsTz !== null)
+  const now = (OPT.gps && !gpsError && gpsTz !== null)
     ? new Date(Date.now() + gpsTz * 1000 + new Date().getTimezoneOffset() * 60000)
     : (cityTz !== null)
       ? new Date(Date.now() + cityTz * 1000 + new Date().getTimezoneOffset() * 60000)
@@ -1946,9 +1959,9 @@ function frame() {
     const errBlink = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(performance.now() / 300));
     const wBright = 0.9; // постоянная яркость табла погоды: пульс отключён
     const drawTemp = a => {
-      // канал температуры: показания из интернета, при сбое сети — мигающий E-01
-      if (weatherText === 'E-01') drawMatrix(weatherText, cx, wy, cell2, RED, errBlink, false, DIMB_DIGITS);
-      else drawMatrix(weatherText, cx, wy, cell2, GREEN, wBright * a, false, DIMB_DIGITS);
+      // канал температуры: показания из интернета; при сбое сети остаются последние
+      // известные показания — код ошибки на табло не появляется
+      drawMatrix(weatherText, cx, wy, cell2, GREEN, wBright * a, false, DIMB_DIGITS);
     };
     const drawName = a => {
       if (nmNow) {
