@@ -54,6 +54,7 @@
   #panel .optrow { display:flex; align-items:center; justify-content:space-between; gap:8px; }
   #panel .hintbtn { flex:0 0 auto; width:24px; height:24px; border-radius:4px; background:#262626; border:1px solid #333; color:#cfcfcf; font:bold 14px "PT Sans", Arial, sans-serif; cursor:pointer; padding:0; transition:background .2s, border-color .2s, color .2s; }
   #panel .hintbtn.round { border-radius:50%; display:inline-flex; align-items:center; justify-content:center; }
+  #panel .sortrow .hintbtn.round { margin-left:auto; }
   #panel .optrow.vurow { justify-content:flex-start; gap:6px; }
   #panel .hintbtn:hover { background:#303030; }
   #panel .hintbtn.on { background:#a8ff3c; border-color:#a8ff3c; color:#0a0a0a; }
@@ -64,6 +65,15 @@
     font:12px "PT Sans", Arial, sans-serif; color:#cfcfcf; line-height:1.4; }
   #vutip b { color:#a8ff3c; font-weight:bold; }
   #vutip[hidden] { display:none; }
+  /* общие подсказки «?» для функций панели: стиль как у правил привязки индикаторов */
+  .hinttip { position:fixed; z-index:40; width:290px; max-width:calc(100vw - 16px);
+    background:#101010; border:1px solid #444; border-radius:8px;
+    box-shadow:0 8px 22px rgba(0,0,0,.55); padding:8px 10px;
+    font:12px "PT Sans", Arial, sans-serif; color:#cfcfcf; line-height:1.4; }
+  .hinttip b { color:#a8ff3c; font-weight:bold; }
+  .hinttip[hidden] { display:none; }
+  /* строка поиска города: поле сжимается, чтобы уместилась кнопка «?» */
+  #citysearchwrap .optrow #citysearch { flex:1 1 auto; width:auto; }
   /* поиск города: варианты появляются по мере ввода букв */
   #citysearchwrap { position:relative; }
   #citysearch { width:100%; box-sizing:border-box; background:#262626; border:1px solid #333; color:#cfcfcf; padding:4px 8px; font:14px "PT Sans", Arial, sans-serif; border-radius:4px; }
@@ -93,48 +103,49 @@
 <button id="fsbtn">На весь экран</button>
 <button id="panelbtn">Панель</button>
 <div id="panel" hidden="">
-  <label><input type="checkbox" id="opt_h24">24-часовой формат</label>
-  <label><input type="checkbox" id="opt_secs">Секундный таймер</label>
-  <label><input type="checkbox" id="opt_dim">Тёмная подложка</label>
-  <label><input type="checkbox" id="opt_ring">Зелёное кольцо</label>
-  <label><input type="checkbox" id="opt_reds">Красные отметки</label>
+  <div class="optrow"><label><input type="checkbox" id="opt_h24">24-часовой формат</label><button type="button" class="hintbtn round" id="hint_h24" title="Как работает 24-часовой формат" aria-label="Подсказка: 24-часовой формат">?</button></div>
+  <div class="optrow"><label><input type="checkbox" id="opt_secs">Секундный таймер</label><button type="button" class="hintbtn round" id="hint_secs" title="Как работает секундный таймер" aria-label="Подсказка: Секундный таймер">?</button></div>
+  <div class="optrow"><label><input type="checkbox" id="opt_dim">Тёмная подложка</label><button type="button" class="hintbtn round" id="hint_dim" title="Как работает тёмная подложка" aria-label="Подсказка: Тёмная подложка">?</button></div>
+  <div class="optrow"><label><input type="checkbox" id="opt_ring">Зелёное кольцо</label><button type="button" class="hintbtn round" id="hint_ring" title="Как работает зелёное кольцо" aria-label="Подсказка: Зелёное кольцо">?</button></div>
+  <div class="optrow"><label><input type="checkbox" id="opt_reds">Красные отметки</label><button type="button" class="hintbtn round" id="hint_reds" title="Как работают красные отметки" aria-label="Подсказка: Красные отметки">?</button></div>
     <div class="optrow vurow">
     <label><input type="checkbox" id="opt_vu">Включение индикаторов</label>
     <button type="button" class="hintbtn round" id="vuhintbtn" title="Правила привязки индикаторов" aria-label="Показать правила привязки индикаторов">?</button>
   </div>
-  <label><input type="checkbox" id="opt_weather">Табло погоды</label>
-  <label><input type="checkbox" id="opt_cityname">Название города</label>
-    <label>Яркость <input type="range" id="opt_bright" min="40" max="110" step="5"> <span id="brightval">100%</span></label>
-    <label>Яркость подложки <input type="range" id="opt_dimb" min="0" max="20" step="1"> <span id="dimbval">7%</span></label>
+  <div class="optrow"><label><input type="checkbox" id="opt_weather">Табло погоды</label><button type="button" class="hintbtn round" id="hint_weather" title="Как работает табло погоды" aria-label="Подсказка: Табло погоды">?</button></div>
+  <div class="optrow"><label><input type="checkbox" id="opt_cityname">Название города</label><button type="button" class="hintbtn round" id="hint_cityname" title="Как работает название города" aria-label="Подсказка: Название города">?</button></div>
+    <div class="optrow"><label>Яркость <input type="range" id="opt_bright" min="40" max="110" step="5"> <span id="brightval">100%</span></label><button type="button" class="hintbtn round" id="hint_bright" title="Как работает яркость" aria-label="Подсказка: яркость">?</button></div>
+    <div class="optrow"><label>Яркость подложки <input type="range" id="opt_dimb" min="0" max="20" step="1"> <span id="dimbval">7%</span></label><button type="button" class="hintbtn round" id="hint_dimb" title="Как работает яркость подложки" aria-label="Подсказка: яркость подложки">?</button></div>
   <div id="citysearchwrap">
-    <input type="text" id="citysearch" placeholder="не выбрано" autocomplete="off">
+    <div class="optrow"><input type="text" id="citysearch" placeholder="не выбрано" autocomplete="off"><button type="button" class="hintbtn round" id="hint_city" title="Как работает поиск города" aria-label="Подсказка: поиск города">?</button></div>
     <div id="citylist" hidden=""></div>
   </div>
-  <label><input type="checkbox" id="opt_devtime">Время по устройству</label>
-  <label><input type="checkbox" id="opt_gps">GPS-местоположение</label>
+  <div class="optrow"><label><input type="checkbox" id="opt_devtime">Время по устройству</label><button type="button" class="hintbtn round" id="hint_devtime" title="Как работает время по устройству" aria-label="Подсказка: Время по устройству">?</button></div>
+  <div class="optrow"><label><input type="checkbox" id="opt_gps">GPS-местоположение</label><button type="button" class="hintbtn round" id="hint_gps" title="Как работает GPS-местоположение" aria-label="Подсказка: GPS-местоположение">?</button></div>
   <span id="gpsstate">GPS: выключен</span>
   <div id="gpsaddr"></div>
   <div class="sortrow" id="trackwrap">
     <label><input type="checkbox" id="opt_track">Табло трека</label>
     <button type="button" class="sortbtn" id="trackpick">Выбрать файл трека</button>
     <span id="trackstate">файл не выбран</span>
+    <button type="button" class="hintbtn round" id="hint_track" title="Как работает табло трека" aria-label="Подсказка: табло трека">?</button>
   </div>
   <input type="file" id="trackfileinput" accept=".txt,text/plain" hidden="">
   <div id="edwrap">
     <div><button type="button" class="sortbtn on" id="edtoggle">Редактор светодиодов ▾</button></div>
     <div id="edbody" hidden="">
-      <div class="sortrow">Буква <select id="edchar"></select></div>
-      <div class="sortrow">Право <button type="button" class="sortbtn" id="edcolminus">−</button> <button type="button" class="sortbtn" id="edcolplus">+</button></div>
-      <div class="sortrow">Низ <button type="button" class="sortbtn" id="edrowminus">−</button> <button type="button" class="sortbtn" id="edrowplus">+</button></div>
-      <div class="sortrow">Верх <button type="button" class="sortbtn" id="edtopminus">−</button> <button type="button" class="sortbtn" id="edtopplus">+</button></div>
+      <div class="sortrow">Буква <select id="edchar"></select><button type="button" class="hintbtn round" id="hint_edchar" title="Как работает выбор буквы" aria-label="Подсказка: выбор буквы">?</button></div>
+      <div class="sortrow">Право <button type="button" class="sortbtn" id="edcolminus">−</button> <button type="button" class="sortbtn" id="edcolplus">+</button><button type="button" class="hintbtn round" id="hint_edcol" title="Как работает ширина матрицы" aria-label="Подсказка: ширина матрицы">?</button></div>
+      <div class="sortrow">Низ <button type="button" class="sortbtn" id="edrowminus">−</button> <button type="button" class="sortbtn" id="edrowplus">+</button><button type="button" class="hintbtn round" id="hint_edrow" title="Как работает добавление ряда снизу" aria-label="Подсказка: ряды снизу">?</button></div>
+      <div class="sortrow">Верх <button type="button" class="sortbtn" id="edtopminus">−</button> <button type="button" class="sortbtn" id="edtopplus">+</button><button type="button" class="hintbtn round" id="hint_edtop" title="Как работает добавление ряда сверху" aria-label="Подсказка: ряды сверху">?</button></div>
       <div id="edgrid" style="grid-template-columns: repeat(5, 22px);"></div>
-      <div class="sortrow"><button type="button" class="sortbtn" id="edreset">Вернуть букву</button> <button type="button" class="sortbtn" id="edresetall">Сбросить всё</button></div>
-      <div class="sortrow"><button type="button" class="sortbtn" id="edsavefile">Сохранить положение светодиодов</button> <button type="button" class="sortbtn" id="edloadfile">Загрузить из файла</button></div>
+      <div class="sortrow"><button type="button" class="sortbtn" id="edreset">Вернуть букву</button> <button type="button" class="sortbtn" id="edresetall">Сбросить всё</button><button type="button" class="hintbtn round" id="hint_edreset" title="Как работают кнопки возврата" aria-label="Подсказка: возврат и сброс">?</button></div>
+      <div class="sortrow"><button type="button" class="sortbtn" id="edsavefile">Сохранить положение светодиодов</button> <button type="button" class="sortbtn" id="edloadfile">Загрузить из файла</button><button type="button" class="hintbtn round" id="hint_edfile" title="Как работают сохранение и загрузка светодиодов" aria-label="Подсказка: сохранение и загрузка светодиодов">?</button></div>
       <input type="file" id="edfileinput" accept=".json,application/json" hidden="">
       <div id="edhint"></div>
     </div>
   </div>
-  <div class="sortrow" id="savedbrow"><button type="button" class="sortbtn" id="savedbbtn">Сохранить изменения</button><div id="savedbhint" hidden=""></div></div>
+  <div class="sortrow" id="savedbrow"><button type="button" class="sortbtn" id="savedbbtn">Сохранить изменения</button><div id="savedbhint" hidden=""></div><button type="button" class="hintbtn round" id="hint_save" title="Что делает «Сохранить изменения»" aria-label="Подсказка: сохранить изменения">?</button></div>
 </div>
 <canvas id="cv" width="1920" height="936" style="width: 1920px; height: 936px;"></canvas>
 <script>
@@ -2462,6 +2473,128 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') hideVuTip(); });
 window.addEventListener('resize', () => { if (!vuTip.hidden) placeVuTip(); });
+// Единый механизм подсказок «?»: копия поведения кнопки «?» у индикаторов.
+// Наведение показывает подсказку, увод мыши прячет; клик закрепляет,
+// повторный клик, клик мимо или Esc — убирают.
+function makeHint(btnId, tipHtml, title) {
+  const btn = document.getElementById(btnId);
+  if (!btn) return;
+  const tip = document.createElement('div');
+  tip.className = 'hinttip';
+  tip.hidden = true;
+  tip.innerHTML = tipHtml;
+  document.body.appendChild(tip);
+  let pinned = false;
+  function place() {
+    const r = btn.getBoundingClientRect();
+    const tw = tip.offsetWidth, th = tip.offsetHeight;
+    let x = Math.max(8, Math.min(r.left, window.innerWidth - tw - 8));
+    let y = r.bottom + 6;
+    if (y + th > window.innerHeight - 8) y = Math.max(8, r.top - th - 6); // снизу не влезло — над кнопкой
+    tip.style.left = x + 'px';
+    tip.style.top = y + 'px';
+  }
+  function show(p) {
+    pinned = p;
+    tip.hidden = false;
+    btn.classList.toggle('on', p);
+    btn.title = p ? 'Скрыть подсказку' : title;
+    place();
+  }
+  function hide() {
+    pinned = false;
+    tip.hidden = true;
+    btn.classList.remove('on');
+    btn.title = title;
+  }
+  btn.addEventListener('mouseenter', () => { if (!pinned) show(false); });
+  btn.addEventListener('mouseleave', () => { if (!pinned) hide(); });
+  btn.addEventListener('click', e => {
+    e.stopPropagation();
+    if (pinned) hide(); else show(true);
+  });
+  document.addEventListener('click', e => {
+    if (pinned && !tip.contains(e.target) && e.target !== btn) hide();
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') hide(); });
+  window.addEventListener('resize', () => { if (!tip.hidden) place(); });
+}
+
+makeHint('hint_h24',
+  'Часы показываются от <b>00</b> до <b>23</b>.<br>' +
+  'Без галочки — 12-часовой счёт: полночь и полдень показываются как <b>12</b>, нуля нет.',
+  'Как работает 24-часовой формат');
+makeHint('hint_secs',
+  'Под строкой ЧЧ:ММ появляется бледная мелкая матрица с секундами от <b>00</b> до <b>59</b>.',
+  'Как работает секундный таймер');
+makeHint('hint_dim',
+  'Тёмная подложка — единая для зелёного кольца, красных отметок и тёмных матриц всех табло: ' +
+  'погасшие диоды едва угадываются тёмными точками. Без галочки поле вокруг цифр остаётся полностью чёрным.',
+  'Как работает тёмная подложка');
+makeHint('hint_ring',
+  '<b>60 диодов</b> по кругу вокруг циферблата: пройденные секунды горят на полную яркость, ' +
+  'текущая разгорается плавно в течение секунды. Диоды на отметках <b>0, 15, 30 и 45</b> секунд — красные.',
+  'Как работает зелёное кольцо');
+makeHint('hint_reds',
+  '<b>12 красных отметок</b> каждые 5 секунд внутри кольца. Каждая вспыхивает синхронно со своей секундой — ' +
+  'так же плавно, как зелёный диод.',
+  'Как работают красные отметки');
+makeHint('hint_weather',
+  'Табло показывает температуру: данные приходят из интернета, при сбое сети остаются последние известные. ' +
+  'Без выбранного города или без данных табло пустует.',
+  'Как работает табло погоды');
+makeHint('hint_cityname',
+  'Табло показывает название выбранного города — или места, которое определил GPS. ' +
+  'Работает независимо от табла погоды: можно включить только название.',
+  'Как работает название города');
+makeHint('hint_bright',
+  'Яркость всех светодиодов: от <b>40%</b> до <b>110%</b> с шагом 5%. Колесо мыши на ползунке меняет значение тоже на 5%; ' +
+  'над часами колесо ничего не трогает.',
+  'Как работает яркость');
+makeHint('hint_dimb',
+  'Яркость тёмной подложки: от <b>0%</b> до <b>20%</b> с шагом 1%. На нуле подложка исчезает совсем — ' +
+  'поле вокруг цифр становится чёрным. Колесо мыши на ползунке меняет значение на 1%.',
+  'Как работает яркость подложки');
+makeHint('hint_city',
+  'Начните вводить название — варианты ищутся и по названию города, и по региону; буквы «ё» и «е», ' +
+  'заглавные и строчные не различаются. Список — до <b>40</b> совпадений; выбор — стрелками и Enter или кликом.',
+  'Как работает поиск города');
+makeHint('hint_devtime',
+  'Часы идут по часам устройства, а не по поясу выбранного города. Отметка в строке статуса обновляется сразу при смене галочки.',
+  'Как работает время по устройству');
+makeHint('hint_gps',
+  'Включение запускает слежение за координатами: город и время определяются автоматически, браузер спросит разрешение. ' +
+  'Выключение возвращает список городов и кэш погоды.',
+  'Как работает GPS-местоположение');
+makeHint('hint_track',
+  'Табло показывает название играющего трека: RadioBOSS пишет строку «Исполнитель - Название» в текстовый файл, ' +
+  'часы читают его сами. Файл выбирается один раз и дальше перечитывается с диска без диалогов; подходит файл .txt.',
+  'Как работает табло трека');
+makeHint('hint_edchar',
+  'Выбор буквы или знака, чьё расположение диодов вы правите. Правка видна на табло сразу и сохраняется.',
+  'Как работает выбор буквы');
+makeHint('hint_edcol',
+  'Ширина матрицы буквы: от <b>1</b> до <b>10</b> столбцов. «−» убирает крайний правый столбец, «+» добавляет новый столбец справа.',
+  'Как работает ширина матрицы');
+makeHint('hint_edrow',
+  'Высота матрицы: от <b>5</b> до <b>9</b> рядов. «−» убирает нижний ряд, «+» добавляет новый ряд снизу.',
+  'Как работает добавление ряда снизу');
+makeHint('hint_edtop',
+  'Ряд над буквой: «−» убирает верхний ряд, «+» добавляет новый ряд над буквой. Высота — те же <b>5–9</b> рядов.',
+  'Как работает добавление ряда сверху');
+makeHint('hint_edreset',
+  '«Вернуть букву» возвращает выбранной букве исходное расположение диодов. ' +
+  '«Сбросить всё» стирает правки всех букв и возвращает стандартный шрифт.',
+  'Как работают кнопки возврата');
+makeHint('hint_edfile',
+  '«Сохранить положение светодиодов» скачивает файл «расположение-светодиодов.json» — он окажется в загрузках браузера. ' +
+  '«Загрузить из файла» применяет такой файл обратно; в нём должны быть строки из нулей и единиц одной длины.',
+  'Как работают сохранение и загрузка светодиодов');
+makeHint('hint_save',
+  'Записывает всё состояние часов в память браузера: настройки панели, шрифт светодиодов, кэш погоды и часовые пояса. ' +
+  'Файл не скачивается — после перезагрузки страницы всё останется на месте.',
+  'Что делает «Сохранить изменения»');
+
 // GPS-режим: включение запускает слежение, выключение возвращает список городов
 const gpsEl = document.getElementById('opt_gps');
 gpsEl.checked = !!OPT.gps;
