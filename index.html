@@ -51,10 +51,11 @@
   #panel .sortbtn:disabled { opacity:.45; cursor:default; }
   #gpsstate { font-size:12px; color:#9a9a9a; }
   #gpsaddr { font-size:12px; color:#cfcfcf; display:block; line-height:1.35; max-width:100%; word-break:break-word; }
-  #panel .optrow { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  /* кнопка «?» стоит сразу после функции, как у «Включение индикаторов» */
+#panel .optrow { display:flex; align-items:center; justify-content:flex-start; gap:6px; }
   #panel .hintbtn { flex:0 0 auto; width:24px; height:24px; border-radius:4px; background:#262626; border:1px solid #333; color:#cfcfcf; font:bold 14px "PT Sans", Arial, sans-serif; cursor:pointer; padding:0; transition:background .2s, border-color .2s, color .2s; }
   #panel .hintbtn.round { border-radius:50%; display:inline-flex; align-items:center; justify-content:center; }
-  #panel .sortrow .hintbtn.round { margin-left:auto; }
+  /* сдвиг «?» вправо больше не нужен: кнопка стоит у самой функции */
   #panel .optrow.vurow { justify-content:flex-start; gap:6px; }
   #panel .hintbtn:hover { background:#303030; }
   #panel .hintbtn.on { background:#a8ff3c; border-color:#a8ff3c; color:#0a0a0a; }
