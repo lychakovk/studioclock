@@ -54,8 +54,7 @@
   #panel .optrow { display:flex; align-items:center; justify-content:space-between; gap:8px; }
   #panel .hintbtn { flex:0 0 auto; width:24px; height:24px; border-radius:4px; background:#262626; border:1px solid #333; color:#cfcfcf; font:bold 14px "PT Sans", Arial, sans-serif; cursor:pointer; padding:0; transition:background .2s, border-color .2s, color .2s; }
   #panel .hintbtn.round { border-radius:50%; display:inline-flex; align-items:center; justify-content:center; }
-  #panel .vurules { color:#9a9a9a; font-size:13px; }
-  #panel .optrow.rules { flex-wrap:wrap; row-gap:6px; }
+  #panel .optrow.vurow { justify-content:flex-start; gap:6px; }
   #panel .hintbtn:hover { background:#303030; }
   #panel .hintbtn.on { background:#a8ff3c; border-color:#a8ff3c; color:#0a0a0a; }
   #panel .hintbtn:focus-visible { outline:2px solid #a8ff3c; outline-offset:1px; }
@@ -99,11 +98,8 @@
   <label><input type="checkbox" id="opt_dim">Тёмная подложка</label>
   <label><input type="checkbox" id="opt_ring">Зелёное кольцо</label>
   <label><input type="checkbox" id="opt_reds">Красные отметки</label>
-    <div class="optrow">
+    <div class="optrow vurow">
     <label><input type="checkbox" id="opt_vu">Включение индикаторов</label>
-  </div>
-  <div class="optrow rules">
-    <span class="vurules">Правила привязки:</span>
     <button type="button" class="hintbtn round" id="vuhintbtn" title="Правила привязки индикаторов" aria-label="Показать правила привязки индикаторов">?</button>
   </div>
   <label><input type="checkbox" id="opt_weather">Табло погоды</label>
