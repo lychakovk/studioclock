@@ -72,8 +72,10 @@
     font:12px "PT Sans", Arial, sans-serif; color:#cfcfcf; line-height:1.4; }
   .hinttip b { color:#a8ff3c; font-weight:bold; }
   .hinttip[hidden] { display:none; }
-  /* строка поиска города: поле сжимается, чтобы уместилась кнопка «?» */
-  #citysearchwrap .optrow #citysearch { flex:1 1 auto; width:auto; }
+  /* строка поиска города: поле короткое, «?» сразу за ним, всё прижато влево */
+  #citysearchwrap { width:fit-content; }
+  #citysearchwrap .optrow { justify-content:flex-start; gap:6px; }
+  #citysearchwrap .optrow #citysearch { flex:0 1 220px; width:220px; }
   /* поиск города: варианты появляются по мере ввода букв */
   #citysearchwrap { position:relative; }
   #citysearch { width:100%; box-sizing:border-box; background:#262626; border:1px solid #333; color:#cfcfcf; padding:4px 8px; font:14px "PT Sans", Arial, sans-serif; border-radius:4px; }
@@ -114,12 +116,12 @@
   </div>
   <div class="optrow"><label><input type="checkbox" id="opt_weather">Табло погоды</label><button type="button" class="hintbtn round" id="hint_weather" title="Как работает табло погоды" aria-label="Подсказка: Табло погоды">?</button></div>
   <div class="optrow"><label><input type="checkbox" id="opt_cityname">Название города</label><button type="button" class="hintbtn round" id="hint_cityname" title="Как работает название города" aria-label="Подсказка: Название города">?</button></div>
+    <div class="optrow"><label>Яркость <input type="range" id="opt_bright" min="40" max="110" step="5"> <span id="brightval">100%</span></label><button type="button" class="hintbtn round" id="hint_bright" title="Как работает яркость" aria-label="Подсказка: яркость">?</button></div>
+    <div class="optrow"><label>Яркость подложки <input type="range" id="opt_dimb" min="0" max="20" step="1"> <span id="dimbval">7%</span></label><button type="button" class="hintbtn round" id="hint_dimb" title="Как работает яркость подложки" aria-label="Подсказка: яркость подложки">?</button></div>
   <div id="citysearchwrap">
     <div class="optrow"><input type="text" id="citysearch" placeholder="не выбрано" autocomplete="off"><button type="button" class="hintbtn round" id="hint_city" title="Как работает поиск города" aria-label="Подсказка: поиск города">?</button></div>
     <div id="citylist" hidden=""></div>
   </div>
-    <div class="optrow"><label>Яркость <input type="range" id="opt_bright" min="40" max="110" step="5"> <span id="brightval">100%</span></label><button type="button" class="hintbtn round" id="hint_bright" title="Как работает яркость" aria-label="Подсказка: яркость">?</button></div>
-    <div class="optrow"><label>Яркость подложки <input type="range" id="opt_dimb" min="0" max="20" step="1"> <span id="dimbval">7%</span></label><button type="button" class="hintbtn round" id="hint_dimb" title="Как работает яркость подложки" aria-label="Подсказка: яркость подложки">?</button></div>
   <div class="optrow"><label><input type="checkbox" id="opt_devtime">Время по устройству</label><button type="button" class="hintbtn round" id="hint_devtime" title="Как работает время по устройству" aria-label="Подсказка: Время по устройству">?</button></div>
   <div class="optrow"><label><input type="checkbox" id="opt_gps">GPS-местоположение</label><button type="button" class="hintbtn round" id="hint_gps" title="Как работает GPS-местоположение" aria-label="Подсказка: GPS-местоположение">?</button></div>
   <span id="gpsstate">GPS: выключен</span>
