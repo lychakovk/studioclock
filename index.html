@@ -53,15 +53,18 @@
   #gpsaddr { font-size:12px; color:#cfcfcf; display:block; line-height:1.35; max-width:100%; word-break:break-word; }
   #panel .optrow { display:flex; align-items:center; justify-content:space-between; gap:8px; }
   #panel .hintbtn { flex:0 0 auto; width:24px; height:24px; border-radius:4px; background:#262626; border:1px solid #333; color:#cfcfcf; font:bold 14px "PT Sans", Arial, sans-serif; cursor:pointer; padding:0; transition:background .2s, border-color .2s, color .2s; }
-  #panel .hintbtn.lbl { width:auto; padding:0 8px; font-size:11px; letter-spacing:.5px; }
+  #panel .hintbtn.round { border-radius:50%; display:inline-flex; align-items:center; justify-content:center; }
   #panel .vurules { color:#9a9a9a; font-size:13px; }
-  #panel .vurulebtns { display:flex; gap:6px; }
   #panel .optrow.rules { flex-wrap:wrap; row-gap:6px; }
   #panel .hintbtn:hover { background:#303030; }
   #panel .hintbtn.on { background:#a8ff3c; border-color:#a8ff3c; color:#0a0a0a; }
   #panel .hintbtn:focus-visible { outline:2px solid #a8ff3c; outline-offset:1px; }
-  #vutip { position:fixed; z-index:60; max-width:300px; padding:6px 10px; background:#1c1c1c; border:1px solid #444; border-radius:6px; color:#cfcfcf; font:13px "PT Sans", Arial, sans-serif; line-height:1.35; box-shadow:0 8px 22px rgba(0,0,0,.55); pointer-events:none; opacity:0; transition:opacity .15s; }
-  #vutip.show { opacity:1; }
+  #vutip { position:fixed; z-index:40; width:290px; max-width:calc(100vw - 16px);
+    background:#101010; border:1px solid #444; border-radius:8px;
+    box-shadow:0 8px 22px rgba(0,0,0,.55); padding:8px 10px;
+    font:12px "PT Sans", Arial, sans-serif; color:#cfcfcf; line-height:1.4; }
+  #vutip b { color:#a8ff3c; font-weight:bold; }
+  #vutip[hidden] { display:none; }
   /* поиск города: варианты появляются по мере ввода букв */
   #citysearchwrap { position:relative; }
   #citysearch { width:100%; box-sizing:border-box; background:#262626; border:1px solid #333; color:#cfcfcf; padding:4px 8px; font:14px "PT Sans", Arial, sans-serif; border-radius:4px; }
@@ -101,14 +104,8 @@
   </div>
   <div class="optrow rules">
     <span class="vurules">Правила привязки:</span>
-    <span class="vurulebtns">
-      <button type="button" class="hintbtn lbl" id="hintbtn_in" data-tip="Уровень сигнала на входе программы: линейный вход или микрофон (L/R)" title="Уровень сигнала на входе программы (L/R)" aria-label="Подсказка: индикатор входа">IN ?</button>
-      <button type="button" class="hintbtn lbl" id="hintbtn_out" data-tip="Уровень сигнала после мастер-громкости: в эфир или на колонки (L/R)" title="Уровень сигнала после мастер-громкости (L/R)" aria-label="Подсказка: индикатор выхода">OUT ?</button>
-      <button type="button" class="hintbtn lbl" id="hintbtn_mic" data-tip="Уровень сигнала с микрофона: getUserMedia, микрофонный вход (L/R)" title="Уровень сигнала с микрофона (L/R)" aria-label="Подсказка: индикатор микрофона">MIC ?</button>
-      <button type="button" class="hintbtn lbl" id="hintbtn_aux" data-tip="Уровень вспомогательного входа: телефон, плеер, процессор эффектов (L/R)" title="Уровень вспомогательного входа (L/R)" aria-label="Подсказка: индикатор AUX">AUX ?</button>
-    </span>
+    <button type="button" class="hintbtn round" id="vuhintbtn" title="Правила привязки индикаторов" aria-label="Показать правила привязки индикаторов">?</button>
   </div>
-  
   <label><input type="checkbox" id="opt_weather">Табло погоды</label>
   <label><input type="checkbox" id="opt_cityname">Название города</label>
     <label>Яркость <input type="range" id="opt_bright" min="40" max="110" step="5"> <span id="brightval">100%</span></label>
@@ -251,13 +248,14 @@ let DIMB_DIGITS = 0.07; // единая яркость тёмной подлож
 
 // Настройки из панели управления, хранятся в localStorage
 const DWELL_S = 5; // выдержка кадра табла погоды: фиксированные 5 с (регулятор убран из панели)
-const DEF_OPT = { h24:true, secs:true, dim:true, ring:true, reds:true, weather:true, cityName:true, city:-1, bright:100, gps:false, devtime:false, track:false, inVU:false, outVU:false, micVU:false, auxVU:false }; // city -1 — город не выбран; devtime — время всегда по устройству
+const DEF_OPT = { h24:true, secs:true, dim:true, ring:true, reds:true, weather:true, cityName:true, city:-1, bright:100, gps:false, devtime:false, track:false, inVU:false, outVU:false, micVU:false, auxVU:false }; // city -1 — город не выбран; devtime — время всегда по устройству; индикаторы всегда стартуют выключенными
 let OPT = Object.assign({}, DEF_OPT);
 try { Object.assign(OPT, JSON.parse(localStorage.getItem('wc_opt') || '{}')); } catch (e) {}
-OPT.inVU = OPT.outVU = OPT.micVU = OPT.auxVU = false; // индикация всегда стартует выключенной
+// Индикация при запуске всегда отключена: прежнее сохранённое состояние индикаторов не применяется
+OPT.inVU = OPT.outVU = OPT.micVU = OPT.auxVU = false;
 function saveOpt() {
-  const o = Object.assign({}, OPT); delete o.inVU; delete o.outVU; delete o.micVU; delete o.auxVU; // индикация не сохраняется: при запуске она всегда выключена
-  try { localStorage.setItem('wc_opt', JSON.stringify(o)); } catch (e) {}
+  try { const c = Object.assign({}, OPT); delete c.inVU; delete c.outVU; delete c.micVU; delete c.auxVU; // состояние индикаторов между перезагрузками не сохраняется
+    localStorage.setItem('wc_opt', JSON.stringify(c)); } catch (e) {}
 }
 delete OPT.dwell; // прежнее сохранённое значение выдержки не используется
 delete OPT.pulse; // прежнее сохранённое значение пульса не используется: свечение везде постоянное
@@ -2361,10 +2359,9 @@ const TOGGLES = [
 ];
 // Включение индикаторов: одна галочка включает и выключает все четыре индикатора сразу.
 const vuMaster = document.getElementById('opt_vu');
-vuMaster.checked = !!(OPT.inVU || OPT.outVU || OPT.micVU || OPT.auxVU); // при запуске — снята: индикация всегда выключена
+vuMaster.checked = false; // при запуске индикация всегда выключена
 vuMaster.addEventListener('change', () => {
-  OPT.inVU = OPT.outVU = OPT.micVU = OPT.auxVU = vuMaster.checked;
-  saveOpt();
+  OPT.inVU = OPT.outVU = OPT.micVU = OPT.auxVU = vuMaster.checked; // внутри сессии включается и выключается разом
 });
 // Галочка «Время по устройству»: при смене режима сразу обновляем отметку времени в строке статуса
 const devtimeEl = document.getElementById('opt_devtime');
@@ -2377,45 +2374,53 @@ for (const [id, key] of TOGGLES) {
   el.checked = !!OPT[key];
   el.addEventListener('change', () => { OPT[key] = el.checked; saveOpt(); });
 }
-// Правила привязки: короткая всплывающая подсказка у кнопки «?».
-// Наведение мыши показывает подсказку, увод курсора — прячет; клик закрепляет,
-// повторный клик, клик мимо или Esc — снова прячет. Галочка «Включение индикаторов» на подсказки не влияет.
+// Правила привязки: одна круглая кнопка «?» показывает короткую всплывающую подсказку.
+// Наведение показывает подсказку, увод мыши прячет; клик закрепляет,
+// повторный клик, клик мимо или Esc — убирают. Галочка «Включение индикаторов» на правила не влияет.
+const vuHintBtn = document.getElementById('vuhintbtn');
 const vuTip = document.createElement('div');
 vuTip.id = 'vutip';
+vuTip.hidden = true;
+vuTip.innerHTML =
+  '<b>IN</b> — уровень сигнала на входе программы (L/R).<br>' +
+  '<b>OUT</b> — уровень после мастер-громкости (L/R).<br>' +
+  '<b>MIC</b> — сигнал с микрофона (L/R).<br>' +
+  '<b>AUX</b> — вспомогательный вход микшера (L/R).';
 document.body.appendChild(vuTip);
-let vuTipBtn = null, vuTipPinned = false;
-function vuTipShow(btn, pin) {
-  const tip = btn.dataset.tip || '';
-  if (!tip) return;
-  vuTip.textContent = tip;
-  vuTipBtn = btn; vuTipPinned = !!pin;
-  btn.classList.toggle('on', vuTipPinned);
-  vuTip.classList.add('show');
-  const r = btn.getBoundingClientRect(), t = vuTip.getBoundingClientRect();
-  let x = Math.round(r.left + r.width / 2 - t.width / 2);       // центр подсказки над кнопкой
-  x = Math.max(8, Math.min(window.innerWidth - t.width - 8, x));
-  let y = Math.round(r.top - t.height - 8);                     // сверху; не влезает — снизу
-  if (y < 8) y = Math.round(r.bottom + 8);
+let vuPinned = false;
+function placeVuTip() {
+  const r = vuHintBtn.getBoundingClientRect();
+  const tw = vuTip.offsetWidth, th = vuTip.offsetHeight;
+  let x = Math.max(8, Math.min(r.left, window.innerWidth - tw - 8));
+  let y = r.bottom + 6;
+  if (y + th > window.innerHeight - 8) y = Math.max(8, r.top - th - 6); // снизу не влезло — над кнопкой
   vuTip.style.left = x + 'px';
   vuTip.style.top = y + 'px';
 }
-function vuTipHide() {
-  vuTip.classList.remove('show');
-  if (vuTipBtn) vuTipBtn.classList.remove('on');
-  vuTipBtn = null; vuTipPinned = false;
+function showVuTip(pinned) {
+  vuPinned = pinned;
+  vuTip.hidden = false;
+  vuHintBtn.classList.toggle('on', pinned);
+  vuHintBtn.title = pinned ? 'Скрыть правила привязки' : 'Правила привязки индикаторов';
+  placeVuTip();
 }
-document.querySelectorAll('.hintbtn[data-tip]').forEach(btn => {
-  btn.addEventListener('mouseenter', () => { if (!vuTipPinned) vuTipShow(btn, false); });
-  btn.addEventListener('mouseleave', () => { if (!vuTipPinned) vuTipHide(); });
-  btn.addEventListener('focus', () => { if (!vuTipPinned) vuTipShow(btn, false); });
-  btn.addEventListener('blur', () => { if (!vuTipPinned) vuTipHide(); });
-  btn.addEventListener('click', e => {
-    e.stopPropagation();
-    if (vuTipPinned && vuTipBtn === btn) vuTipHide(); else vuTipShow(btn, true);
-  });
+function hideVuTip() {
+  vuPinned = false;
+  vuTip.hidden = true;
+  vuHintBtn.classList.remove('on');
+  vuHintBtn.title = 'Правила привязки индикаторов';
+}
+vuHintBtn.addEventListener('mouseenter', () => { if (!vuPinned) showVuTip(false); });
+vuHintBtn.addEventListener('mouseleave', () => { if (!vuPinned) hideVuTip(); });
+vuHintBtn.addEventListener('click', e => {
+  e.stopPropagation();
+  if (vuPinned) hideVuTip(); else showVuTip(true);
 });
-document.addEventListener('click', () => { if (vuTipPinned) vuTipHide(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') vuTipHide(); });
+document.addEventListener('click', e => {
+  if (vuPinned && !vuTip.contains(e.target) && e.target !== vuHintBtn) hideVuTip();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') hideVuTip(); });
+window.addEventListener('resize', () => { if (!vuTip.hidden) placeVuTip(); });
 // GPS-режим: включение запускает слежение, выключение возвращает список городов
 const gpsEl = document.getElementById('opt_gps');
 gpsEl.checked = !!OPT.gps;
