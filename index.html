@@ -257,7 +257,16 @@ const DIGITS = {
   'Ю': ["10111","10101","10101","10101","10101","10101","10111"],
   'Я': ["01111","10001","10001","01111","00101","01001","10001"],
   '.': ["00000","00000","00000","00000","00000","00000","00100"],
-  ',': ["00000","00000","00000","00000","00000","00100","01000"]
+  ',': ["00000","00000","00000","00000","00000","00100","01000"],
+  '%': ["11001","11010","00010","00100","01000","01011","10011"],
+  '+': ["00000","00100","00100","11111","00100","00100","00000"],
+  '*': ["00000","00100","10101","01110","10101","00100","00000"],
+  '/': ["00001","00010","00010","00100","01000","01000","10000"],
+  '=': ["00000","00000","11111","00000","11111","00000","00000"],
+  '(': ["00010","00100","01000","01000","01000","00100","00010"],
+  ')': ["01000","00100","00010","00010","00010","00100","01000"],
+  '!': ["00100","00100","00100","00100","00100","00000","00100"],
+  '?': ["01110","10001","00001","00110","00100","00000","00100"]
 };
 
 // Цвета: [r,g,b]
@@ -2125,7 +2134,7 @@ function vuProbe(side) {
   const mCell = side * 0.024;
   const mLeds = 12;                                 // диодов в столбце
   const mLedR = mCell * 0.40;
-  const mGapX = mCell * 3.6;                        // зазор между столбцами каналов
+  const mGapX = mCell * 4.3;                        // зазор между столбцами: с запасом под шкалу dB
   const mStepH = (mLeds - 1) * mCell;
   const mHalfW = mGapX / 2 + mLedR;                 // половина ширины блока диодов
   const inCell = mCell * 0.325;                     // клетка подписи: короткая английская матрица
@@ -2138,6 +2147,8 @@ function vuProbe(side) {
   const ringPad = side * 0.415 + side * 0.0163 * 3; // зелёный круг с запасом на свечение
   const circleLeft  = y => cx - Math.sqrt(Math.max(1, ringPad * ringPad - (y - cy) * (y - cy)));
   const circleRight = y => cx + Math.sqrt(Math.max(1, ringPad * ringPad - (y - cy) * (y - cy)));
+  const dbCell = mCell * 0.112;                     // клетка шкалы dB: заметно мельче клетки диодов
+  const dBLabels = ['+3DB','0DB','-3DB','-6DB','-10DB','-15DB','-20DB','-25DB','-30DB','-35DB','-40DB','-50DB'];
   const labelW = s => (s.length * 5 + (s.length - 1) * 0.9) * inCell;
   const halfOf = s => Math.max(mHalfW, labelW(s) / 2);
   const pos = { IN: null, MIC: null, AUX: null, OUT: null };
@@ -2174,7 +2185,7 @@ function vuProbe(side) {
     xr = c - hw - mGapX;
   }
   return { fit, pos, mCell, mLeds, mLedR, mGapX, mStepH, mHalfW, inCell,
-           mLabelH, mMargin, blockBot, labelY, colBot, colTop };
+           mLabelH, mMargin, blockBot, labelY, colBot, colTop, dbCell, dBLabels };
 }
 
 // vuFitSide ищет наибольший размер циферблата, при котором индикаторы
@@ -2309,11 +2320,23 @@ function frame() {
     b.smR = Math.max(b.anlR ? vuPeak(b.anlR, b.bufR) : b.smL, b.smR - 0.010);
     return [Math.min(1, b.smL * 3.2), Math.min(1, b.smR * 3.2)];
   };
-  // один блок целиком: пара столбцов с реальным или демо-уровнем и подпись под ними
+  // Шкала dB между столбцами блока: подпись у каждого диода, от верхнего
+  // красного до нижнего зелёного. Напечатана: постоянная яркость, без пульса
+  // и без приглушённых диодов в режиме подложки.
+  const drawDbScale = blockCx => {
+    for (let i = 0; i < G.mLeds; i++) {
+      const lbl = G.dBLabels[G.mLeds - 1 - i];      // i=0 — нижний диод, ему '-50DB'
+      const y = G.colBot - i * G.mCell;
+      const isRed = i >= G.mLeds - 2;               // две верхние ступени — красная зона
+      drawMatrix(lbl, blockCx, y, G.dbCell, isRed ? RED : GREEN, isRed ? 0.55 : 0.6, true);
+    }
+  };
+  // один блок целиком: пара столбцов с реальным или демо-уровнем, шкала и подпись под ними
   const drawBlock = (blockCx, name, ph, b) => {
     const lv = vuLevelsFor(b);
     drawVU(blockCx - G.mGapX / 2, lv ? lv[0] : vuLevel(now.getTime() / 1000 + ph));
     drawVU(blockCx + G.mGapX / 2, lv ? lv[1] : vuLevel(now.getTime() / 1000 + ph + 0.76));
+    drawDbScale(blockCx);
     drawMatrix(name, blockCx, G.labelY, G.inCell, GREEN, 0.9, false, DIMB_DIGITS);
   };
   const inPos  = OPT.inVU  ? G.pos.IN  : null;
