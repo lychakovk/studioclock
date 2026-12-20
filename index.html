@@ -121,6 +121,8 @@
   <div class="sortrow" id="vurow_AUX" hidden="">Устройство AUX <select id="vudev_AUX" disabled=""></select><button type="button" class="hintbtn round" id="hint_vudev_AUX" title="Как работает выбор источника индикатора AUX" aria-label="Подсказка: источник индикатора AUX">?</button></div>
   <div class="sortrow" id="vurow_OUT" hidden="">Устройство OUT <select id="vudev_OUT" disabled=""></select><button type="button" class="hintbtn round" id="hint_vudev_OUT" title="Как работает выбор источника индикатора OUT" aria-label="Подсказка: источник индикатора OUT">?</button></div>
   <div class="sortrow" id="vusmoothrow" hidden=""><label>Плавность <input type="range" id="opt_vusmooth" min="1" max="10" step="1"> <span id="vusmoothval">5</span></label><button type="button" class="hintbtn round" id="hint_vusmooth" title="Как работает плавность индикаторов" aria-label="Подсказка: плавность индикаторов">?</button></div>
+  <div class="sortrow" id="vupeakrow" hidden=""><label>Удержание пика <input type="range" id="opt_vupeak" min="0" max="30" step="1"> <span id="vupeakval">1,0 с</span></label><button type="button" class="hintbtn round" id="hint_vupeak" title="Как работает удержание пика" aria-label="Подсказка: удержание пика">?</button></div>
+  <div class="sortrow" id="vupkdecrow" hidden=""><label>Скорость маркера <input type="range" id="opt_vupkdec" min="1" max="10" step="1"> <span id="vupkdecval">5</span></label><button type="button" class="hintbtn round" id="hint_vupkdec" title="Как работает скорость маркера" aria-label="Подсказка: скорость маркера">?</button></div>
   <span class="vustate" id="vustate_IN" hidden=""></span>
   <span class="vustate" id="vustate_MIC" hidden=""></span>
   <span class="vustate" id="vustate_AUX" hidden=""></span>
@@ -276,13 +278,15 @@ let DIMB_DIGITS = 0.07; // единая яркость тёмной подлож
 
 // Настройки из панели управления, хранятся в localStorage
 const DWELL_S = 5; // выдержка кадра табла погоды: фиксированные 5 с (регулятор убран из панели)
-const DEF_OPT = { h24:true, secs:true, dim:true, ring:true, reds:true, weather:true, cityName:true, city:-1, bright:100, gps:false, devtime:false, track:false, trackScroll:true, trackSpeed:4, vuSmooth:5, inVU:false, outVU:false, micVU:false, auxVU:false, vuDevIn:'system', vuDevMic:'system', vuDevAux:'system', vuDevOut:'system' }; // city -1 — город не выбран; devtime — время всегда по устройству; индикаторы всегда стартуют выключенными
+const DEF_OPT = { h24:true, secs:true, dim:true, ring:true, reds:true, weather:true, cityName:true, city:-1, bright:100, gps:false, devtime:false, track:false, trackScroll:true, trackSpeed:4, vuSmooth:5, vuPeak:10, vuPkDec:5, inVU:false, outVU:false, micVU:false, auxVU:false, vuDevIn:'system', vuDevMic:'system', vuDevAux:'system', vuDevOut:'system' }; // city -1 — город не выбран; devtime — время всегда по устройству; индикаторы всегда стартуют выключенными
 let OPT = Object.assign({}, DEF_OPT);
 try { Object.assign(OPT, JSON.parse(localStorage.getItem('wc_opt') || '{}')); } catch (e) {}
 // Индикация при запуске всегда отключена: прежнее сохранённое состояние индикаторов не применяется
 OPT.inVU = OPT.outVU = OPT.micVU = OPT.auxVU = false;
 if (!(OPT.trackSpeed >= 1 && OPT.trackSpeed <= 10)) OPT.trackSpeed = 4; // скорость бегущей строки: 1–10 клеток в секунду
 if (!(OPT.vuSmooth >= 1 && OPT.vuSmooth <= 10)) OPT.vuSmooth = 5; // плавность спада индикаторов: 1–10
+if (!(OPT.vuPeak >= 0 && OPT.vuPeak <= 30)) OPT.vuPeak = 10; // удержание пика: 0–30 по 0,1 с (0 — выключено)
+if (!(OPT.vuPkDec >= 1 && OPT.vuPkDec <= 10)) OPT.vuPkDec = 5; // скорость опадания маркера: 1–10
 function saveOpt() {
   try { const c = Object.assign({}, OPT); delete c.inVU; delete c.outVU; delete c.micVU; delete c.auxVU; delete c.vuDev; // состояние индикаторов между перезагрузками не сохраняется
     localStorage.setItem('wc_opt', JSON.stringify(c)); } catch (e) {}
@@ -2298,7 +2302,7 @@ function frame() {
                   + 0.10 * Math.sin(t * 9.3 + 0.7);
     return Math.max(0, Math.min(1, v));
   };
-  const drawVU = (colX, level) => {
+  const drawVU = (colX, level, pk) => {
     // уровень 0..1 → число горящих диодов; столбец растёт снизу вверх,
     // верхний диод красной зоны загорается плавно, как у кольца секунд
     const exact = level * G.mLeds;
@@ -2311,6 +2315,12 @@ function frame() {
       if (b > 0) led(colX, py, G.mLedR, cCol, Math.min(1, b));
       else if (OPT.dim) led(colX, py, G.mLedR, cCol, DIMB); // погашенный диод — по единой схеме подложки
     }
+    // маркер пика: один ярко-красный диод на вершине удержанного максимума
+    if (pk > 0) {
+      const pe = pk * G.mLeds;
+      const pi = Math.max(0, Math.min(G.mLeds - 1, Math.ceil(pe) - 1));
+      led(colX, G.colBot - pi * G.mCell, G.mLedR, RED, 1);
+    }
   };
   // Живой уровень каждого блока: пик канала с инерцией спада — столбец вспыхивает сразу,
   // опадает плавно. Спад считается по времени, а не за кадр: одинаковая скорость на любом
@@ -2320,15 +2330,26 @@ function frame() {
   const vuLevelsFor = (b) => {
     if (!b.live || !b.anlL) return null;
     const dec = vuDt * 0.6 * (11 - OPT.vuSmooth) / 6; // скорость спада в единицах шкалы за секунду
-    b.smL = Math.max(vuPeak(b.anlL, b.bufL), b.smL - dec);
-    b.smR = Math.max(b.anlR ? vuPeak(b.anlR, b.bufR) : b.smL, b.smR - dec);
-    return [Math.min(1, b.smL * 3.2), Math.min(1, b.smR * 3.2)];
+    const rawL = vuPeak(b.anlL, b.bufL);
+    const rawR = b.anlR ? vuPeak(b.anlR, b.bufR) : b.smL;
+    b.smL = Math.max(rawL, b.smL - dec);
+    b.smR = Math.max(rawR, b.smR - dec);
+    // Пиковая память: маркер максимума вспыхивает сразу и держится заданное время,
+    // затем опадает со своей скоростью (ползунок «Скорость маркера»); маркер всегда не ниже столбца.
+    const hold = OPT.vuPeak * 0.1; // 0–3 с с шагом 0,1 с; 0 — маркер выключен
+    const decPk = vuDt * 0.6 * (11 - OPT.vuPkDec) / 6; // скорость опадания маркера, единицы шкалы за секунду
+    const tNow = nowMs / 1000;
+    if (rawL >= b.pkL) { b.pkL = rawL; b.pkTL = tNow + hold; }
+    else if (b.pkL > 0 && tNow >= b.pkTL) { b.pkL = Math.max(b.smL, b.pkL - decPk); if (b.pkL <= 0.001) { b.pkL = 0; b.pkTL = 0; } }
+    if (rawR >= b.pkR) { b.pkR = rawR; b.pkTR = tNow + hold; }
+    else if (b.pkR > 0 && tNow >= b.pkTR) { b.pkR = Math.max(b.smR, b.pkR - decPk); if (b.pkR <= 0.001) { b.pkR = 0; b.pkTR = 0; } }
+    return [Math.min(1, b.smL * 3.2), Math.min(1, b.smR * 3.2), Math.min(1, b.pkL * 3.2), Math.min(1, b.pkR * 3.2)];
   };
   // один блок целиком: пара столбцов с реальным или демо-уровнем и подпись под ними
   const drawBlock = (blockCx, name, ph, b) => {
     const lv = vuLevelsFor(b);
-    drawVU(blockCx - G.mGapX / 2, lv ? lv[0] : vuLevel(now.getTime() / 1000 + ph));
-    drawVU(blockCx + G.mGapX / 2, lv ? lv[1] : vuLevel(now.getTime() / 1000 + ph + 0.76));
+    drawVU(blockCx - G.mGapX / 2, lv ? lv[0] : vuLevel(now.getTime() / 1000 + ph), lv ? lv[2] : 0);
+    drawVU(blockCx + G.mGapX / 2, lv ? lv[1] : vuLevel(now.getTime() / 1000 + ph + 0.76), lv ? lv[3] : 0);
     drawMatrix(name, blockCx, G.labelY, G.inCell, GREEN, 0.9, false, DIMB_DIGITS);
   };
   const inPos  = OPT.inVU  ? G.pos.IN  : null;
@@ -2498,7 +2519,8 @@ VU_ORDER.forEach(id => {
     sel: document.getElementById('vudev_' + id),
     state: document.getElementById('vustate_' + id),
     stream: null, ctx: null, anlL: null, anlR: null, bufL: null, bufR: null,
-    smL: 0, smR: 0, live: false
+    smL: 0, smR: 0, live: false,
+    pkL: 0, pkR: 0, pkTL: 0, pkTR: 0 // пиковая память каналов: значение и момент окончания удержания
   };
 });
 function vuSetState(b, t) { b.state.textContent = t || ''; b.state.hidden = !t; }
@@ -2514,6 +2536,7 @@ function vuStop(b) {
   if (b.ctx) { try { b.ctx.close(); } catch (e) {} b.ctx = null; }
   b.anlL = b.anlR = null;
   b.smL = b.smR = 0;
+  b.pkL = b.pkR = 0; b.pkTL = b.pkTR = 0;
 }
 function vuStopAll() { VU_ORDER.forEach(id => vuStop(vuBlk[id])); }
 function vuPeak(anl, buf) { // пик отсчётов канала: 0..1
@@ -2633,10 +2656,35 @@ vuSmoothEl.addEventListener('input', () => {
   vuSmoothVal.textContent = OPT.vuSmooth;
   saveOpt();
 });
+const vuPeakRow = document.getElementById('vupeakrow');
+const vuPeakEl = document.getElementById('opt_vupeak');
+const vuPeakVal = document.getElementById('vupeakval');
+const vuPeakLabel = (v) => v === 0 ? 'выкл' : (v / 10).toFixed(1).replace('.', ',') + ' с';
+vuPeakEl.value = OPT.vuPeak;
+vuPeakVal.textContent = vuPeakLabel(OPT.vuPeak);
+vuPeakRow.hidden = !vuMaster.checked;
+vuPeakEl.addEventListener('input', () => {
+  OPT.vuPeak = +vuPeakEl.value;
+  vuPeakVal.textContent = vuPeakLabel(OPT.vuPeak);
+  saveOpt();
+});
+const vuPkDecRow = document.getElementById('vupkdecrow');
+const vuPkDecEl = document.getElementById('opt_vupkdec');
+const vuPkDecVal = document.getElementById('vupkdecval');
+vuPkDecEl.value = OPT.vuPkDec;
+vuPkDecVal.textContent = OPT.vuPkDec;
+vuPkDecRow.hidden = !vuMaster.checked;
+vuPkDecEl.addEventListener('input', () => {
+  OPT.vuPkDec = +vuPkDecEl.value;
+  vuPkDecVal.textContent = OPT.vuPkDec;
+  saveOpt();
+});
 vuMaster.addEventListener('change', async () => {
   OPT.inVU = OPT.outVU = OPT.micVU = OPT.auxVU = vuMaster.checked; // внутри сессии включается и выключается разом
   VU_ORDER.forEach(id => { vuBlk[id].row.hidden = !vuMaster.checked; });
   vuSmoothRow.hidden = !vuMaster.checked;
+  vuPeakRow.hidden = !vuMaster.checked;
+  vuPkDecRow.hidden = !vuMaster.checked;
   if (vuMaster.checked) {
     for (const id of VU_ORDER) await vuStart(vuBlk[id]); // по очереди: у каждого захвата своё окно подтверждения
   } else {
@@ -2777,6 +2825,15 @@ makeHint('hint_vusmooth',
   'По умолчанию <b>5</b> — прежняя скорость. Спад считается по времени, поэтому на мониторах с разной частотой кадров столбцы падают одинаково; ' +
   'вспышка на пик сигнала остаётся мгновенной при любом значении.',
   'Как работает плавность индикаторов');
+makeHint('hint_vupeak',
+  'Пиковая память: ярко-красный маркер вспыхивает на максимуме канала, держится заданное время и затем опадает. ' +
+  '<b>0</b> — маркер выключен, по умолчанию <b>1,0 с</b>. У каждого индикатора (IN, MIC, AUX, OUT) память своя, для левого и правого канала отдельно.\n  Скорость опадания маркера после удержания задаёт ползунок «Скорость маркера».',
+  'Как работает удержание пика');
+makeHint('hint_vupkdec',
+  'Скорость опадания маркера после удержания: <b>1</b> — маркер падает быстро, <b>10</b> — медленно «висит» на максимуме. ' +
+  'По умолчанию <b>5</b> — маркер опадает с той же скоростью, что и столбец. Спад считается по времени, на мониторах с разной частотой кадров движение одинаковое; ' +
+  'вспышка на новый пик всегда мгновенная, а время удержания задаёт ползунок «Удержание пика».',
+  'Как работает скорость маркера');
 makeHint('hint_h24',
   'Часы показываются от <b>00</b> до <b>23</b>.<br>' +
   'Без галочки — 12-часовой счёт: полночь и полдень показываются как <b>12</b>, нуля нет.',
