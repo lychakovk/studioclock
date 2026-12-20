@@ -44,13 +44,14 @@
   #dimbval { min-width:44px; text-align:right; color:#a8ff3c; }
   #panel select { background:#262626; color:#cfcfcf; border:1px solid #333; border-radius:4px; padding:3px 6px; font:14px "PT Sans", Arial, sans-serif; max-width:150px; }
   #panel select:disabled { opacity:.45; }
+  #panel #vudevsel { max-width:190px; }
   #panel .sortrow { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
   #panel .sortbtn { background:#262626; color:#cfcfcf; border:1px solid #333; border-radius:4px; padding:3px 8px; font:13px "PT Sans", Arial, sans-serif; cursor:pointer; }
   #panel .sortbtn:hover { background:#303030; }
   #panel .sortbtn.on { background:#a8ff3c; border-color:#a8ff3c; color:#0a0a0a; font-weight:bold; }
   #panel .sortbtn:disabled { opacity:.45; cursor:default; }
   #gpsstate { font-size:12px; color:#9a9a9a; }
-  #micstate { font-size:12px; color:#9a9a9a; }
+  #vustate { font-size:12px; color:#9a9a9a; }
   #gpsaddr { font-size:12px; color:#cfcfcf; display:block; line-height:1.35; max-width:100%; word-break:break-word; }
   #panel .optrow { display:flex; align-items:center; justify-content:space-between; gap:8px; }
   #panel .hintbtn { flex:0 0 auto; width:24px; height:24px; border-radius:4px; background:#262626; border:1px solid #333; color:#cfcfcf; font:bold 14px "PT Sans", Arial, sans-serif; cursor:pointer; padding:0; transition:background .2s, border-color .2s, color .2s; }
@@ -115,7 +116,11 @@
     <label><input type="checkbox" id="opt_vu">Включение индикаторов</label>
     <button type="button" class="hintbtn round" id="vuhintbtn" title="Правила привязки индикаторов" aria-label="Показать правила привязки индикаторов">?</button>
   </div>
-  <span id="micstate"></span>
+  <div class="sortrow" id="vudevrow" hidden="">
+    Устройство звука <select id="vudevsel" disabled=""></select>
+    <button type="button" class="hintbtn round" id="hint_vudev" title="Как работает выбор устройства звука" aria-label="Подсказка: выбор устройства звука">?</button>
+  </div>
+  <span id="vustate" hidden=""></span>
   <div class="optrow"><label><input type="checkbox" id="opt_weather">Табло погоды</label><button type="button" class="hintbtn round" id="hint_weather" title="Как работает табло погоды" aria-label="Подсказка: Табло погоды">?</button></div>
   <div class="optrow"><label><input type="checkbox" id="opt_cityname">Название города</label><button type="button" class="hintbtn round" id="hint_cityname" title="Как работает название города" aria-label="Подсказка: Название города">?</button></div>
     <div class="optrow"><label>Яркость <input type="range" id="opt_bright" min="40" max="110" step="5"> <span id="brightval">100%</span></label><button type="button" class="hintbtn round" id="hint_bright" title="Как работает яркость" aria-label="Подсказка: яркость">?</button></div>
@@ -263,7 +268,7 @@ let DIMB_DIGITS = 0.07; // единая яркость тёмной подлож
 
 // Настройки из панели управления, хранятся в localStorage
 const DWELL_S = 5; // выдержка кадра табла погоды: фиксированные 5 с (регулятор убран из панели)
-const DEF_OPT = { h24:true, secs:true, dim:true, ring:true, reds:true, weather:true, cityName:true, city:-1, bright:100, gps:false, devtime:false, track:false, trackScroll:true, inVU:false, outVU:false, micVU:false, auxVU:false }; // city -1 — город не выбран; devtime — время всегда по устройству; индикаторы всегда стартуют выключенными
+const DEF_OPT = { h24:true, secs:true, dim:true, ring:true, reds:true, weather:true, cityName:true, city:-1, bright:100, gps:false, devtime:false, track:false, trackScroll:true, inVU:false, outVU:false, micVU:false, auxVU:false, vuDev:'' }; // city -1 — город не выбран; devtime — время всегда по устройству; индикаторы всегда стартуют выключенными
 let OPT = Object.assign({}, DEF_OPT);
 try { Object.assign(OPT, JSON.parse(localStorage.getItem('wc_opt') || '{}')); } catch (e) {}
 // Индикация при запуске всегда отключена: прежнее сохранённое состояние индикаторов не применяется
@@ -2265,22 +2270,12 @@ function frame() {
   // у правого. Колонки растут снизу вверх, красная зона — наверху столбца, как у
   // классического VU-метра. Геометрию и расстановку считает vuProbe — та же функция,
   // что подгоняет размер циферблата, поэтому блоки гарантированно не наезжают
-  // друг на друга и на кольцо даже на узких экранах. Пока доступ к записи не
-  // разрешён, уровни идут демо-сигналом: плавная сумма синусоид даёт живое
-  // «дыхание» как у настоящего VU-метра. Для блока MIC, если доступ разрешён,
-  // уровень берётся из анализатора реального звука (см. vuRequestMic).
-  if (vuAnaL) {
-    vuAnaL.getFloatTimeDomainData(vuBufL);
-    vuAnaR.getFloatTimeDomainData(vuBufR);
-    let pL = 0, pR = 0;
-    for (let i = 0; i < vuBufL.length; i++) {
-      const aL = Math.abs(vuBufL[i]); if (aL > pL) pL = aL;
-      const aR = Math.abs(vuBufR[i]); if (aR > pR) pR = aR;
-    }
-    pL = Math.min(1, pL * 1.5); pR = Math.min(1, pR * 1.5);
-    vuDispL = Math.max(pL, vuDispL * 0.92); // подъём мгновенный, спад плавный
-    vuDispR = Math.max(pR, vuDispR * 0.92);
-  }
+  // друг на друга и на кольцо даже на узких экранах. Пока устройство звука не
+  // выбрано или доступ к записи не разрешён, уровни каналов идут демо-сигналом:
+  // плавная сумма нескольких синусоид даёт живое «дыхание» как у настоящего
+  // VU-метра. После выбора устройства в панели все включённые блоки показывают
+  // реальный сигнал выбранного входа записи.
+
   const G = vuProbe(side);
   const vuLevel = t => {
     const v = 0.42 + 0.30 * Math.sin(t * 2.1) * Math.sin(t * 0.73 + 1.3)
@@ -2302,15 +2297,19 @@ function frame() {
       else if (OPT.dim) led(colX, py, G.mLedR, cCol, DIMB); // погашенный диод — по единой схеме подложки
     }
   };
-  // один блок целиком: пара столбцов с демо-уровнем и подпись под ними
-  const drawBlock = (blockCx, name, ph, real) => {
-    if (real) {
-      drawVU(blockCx - G.mGapX / 2, real[0]);  // левый канал реального сигнала
-      drawVU(blockCx + G.mGapX / 2, real[1]);  // правый канал реального сигнала
-    } else {
-      drawVU(blockCx - G.mGapX / 2, vuLevel(now.getTime() / 1000 + ph));
-      drawVU(blockCx + G.mGapX / 2, vuLevel(now.getTime() / 1000 + ph + 0.76));
-    }
+  // Живой уровень: пик канала с инерцией спада — столбец вспыхивает сразу, опадает плавно.
+  // Усиление 3.2 поднимает тихие сигналы, чтобы полная шкала была достижимой на громкой музыке.
+  let realL = null, realR = null;
+  if (vuLive && vuAnlL) {
+    vuSmL = Math.max(vuPeak(vuAnlL, vuBufL), vuSmL - 0.010);
+    vuSmR = Math.max(vuAnlR ? vuPeak(vuAnlR, vuBufR) : vuSmL, vuSmR - 0.010);
+    realL = Math.min(1, vuSmL * 3.2);
+    realR = Math.min(1, vuSmR * 3.2);
+  }
+  // один блок целиком: пара столбцов с реальным или демо-уровнем и подпись под ними
+  const drawBlock = (blockCx, name, ph) => {
+    drawVU(blockCx - G.mGapX / 2, realL !== null ? realL : vuLevel(now.getTime() / 1000 + ph));
+    drawVU(blockCx + G.mGapX / 2, realR !== null ? realR : vuLevel(now.getTime() / 1000 + ph + 0.76));
     drawMatrix(name, blockCx, G.labelY, G.inCell, GREEN, 0.9, false, DIMB_DIGITS);
   };
   const inPos  = OPT.inVU  ? G.pos.IN  : null;
@@ -2318,7 +2317,7 @@ function frame() {
   const auxPos = OPT.auxVU ? G.pos.AUX : null;
   const outPos = OPT.outVU ? G.pos.OUT : null;
   if (inPos  !== null) drawBlock(inPos,  'IN',  0);
-  if (micPos !== null) drawBlock(micPos, 'MIC', 1.13, vuAnaL ? [vuDispL, vuDispR] : null);
+  if (micPos !== null) drawBlock(micPos, 'MIC', 1.13);
   if (auxPos !== null) drawBlock(auxPos, 'AUX', 2.31);
   if (outPos !== null) drawBlock(outPos, 'OUT', 3.07);
   }
@@ -2464,63 +2463,122 @@ const TOGGLES = [
 // Включение индикаторов: одна галочка включает и выключает все четыре индикатора сразу.
 const vuMaster = document.getElementById('opt_vu');
 vuMaster.checked = false; // при запуске индикация всегда выключена
-// Разрешение на микрофон: при включении индикаторов страница просит доступ к
-// записи звука — браузер один раз показывает стандартный диалог (в Chrome и Edge
-// в нём же выбирается источник: физический микрофон или системный вход вроде
-// «Стерео микшер» / CABLE Output). Разрешённый сигнал живёт в анализаторе
-// уровней, и блок MIC рисует его вместо демо-сигнала.
-let vuStream = null, vuCtx = null;
-let vuAnaL = null, vuAnaR = null, vuBufL = null, vuBufR = null;
-let vuDispL = 0, vuDispR = 0; // сглаженные уровни каналов L/R, 0..1
-let vuBusy = false;           // защита от повторного запроса в один клик
-const micstate = document.getElementById('micstate');
-function setMicState(text) { micstate.textContent = text || ''; }
-async function vuRequestMic() {
-  if (vuBusy) return;
-  vuBusy = true;
+const vuDevRow = document.getElementById('vudevrow');
+const vuDevSel = document.getElementById('vudevsel');
+const vuState = document.getElementById('vustate');
+// --- Выбор устройства звука и захват уровня ---
+// Строка выбора устройства видна вместе с индикаторами. Сигнал выбранного входа
+// записи идёт на все включённые блоки: левый канал — левый столбец, правый — правый.
+// Пока захват не разрешён или не выбран, столбцы живут демо-сигналом.
+let vuStream = null;      // MediaStream выбранного входа
+let vuAudioCtx = null;    // аудиоконтекст анализатора
+let vuAnlL = null, vuAnlR = null; // анализаторы левого и правого каналов
+let vuBufL = null, vuBufR = null; // буферы отсчётов анализаторов
+let vuSmL = 0, vuSmR = 0; // сглаженные уровни с инерцией спада
+let vuLive = false;       // true — столбцы показывают реальный сигнал
+let vuPerm = '';          // '', 'ok', 'denied', 'insecure', 'error'
+function vuSetState(t) { vuState.textContent = t || ''; vuState.hidden = !t; }
+function vuDevHint() {    // подсказка, если запись браузер не даёт
+  const proto = location.protocol;
+  if (proto === 'file:' || proto === 'content:') return 'страница открыта как локальный файл — доступ к записи звука браузеры для него блокируют. Откройте часы через локальный сервер по адресу http://localhost.';
+  if (window.isSecureContext === false) return 'страница открыта по незащищённому протоколу — доступ к записи звука работает только по https или на http://localhost.';
+  return '';
+}
+function vuStop() {
+  vuLive = false;
+  if (vuStream) { for (const t of vuStream.getTracks()) t.stop(); vuStream = null; }
+  if (vuAudioCtx) { try { vuAudioCtx.close(); } catch (e) {} vuAudioCtx = null; }
+  vuAnlL = vuAnlR = null;
+  vuSmL = vuSmR = 0;
+}
+function vuPeak(anl, buf) { // пик отсчётов канала: 0..1
+  anl.getFloatTimeDomainData(buf);
+  let p = 0;
+  for (let i = 0; i < buf.length; i++) { const a = Math.abs(buf[i]); if (a > p) p = a; }
+  return p;
+}
+// Список входов записи: имена браузер отдаёт только после разрешения доступа.
+// Пока разрешение не дано, пункты подписаны нейтрально — «вход 1», «вход 2»…
+async function vuFillDevices() {
   try {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      setMicState('Браузер не даёт доступ к записи звука — откройте часы в Chrome или Edge');
-      return;
-    }
-    if (!vuStream) {
-      setMicState('Запрашиваю доступ к микрофону…');
-      vuStream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
-      });
-      vuCtx = new (window.AudioContext || window.webkitAudioContext)();
-      const src = vuCtx.createMediaStreamSource(vuStream);
-      const split = vuCtx.createChannelSplitter(2);
-      vuAnaL = vuCtx.createAnalyser(); vuAnaL.fftSize = 1024;
-      vuAnaR = vuCtx.createAnalyser(); vuAnaR.fftSize = 1024;
-      src.connect(split);
-      split.connect(vuAnaL, 0);
-      split.connect(vuAnaR, 1);
-      vuBufL = new Float32Array(vuAnaL.fftSize);
-      vuBufR = new Float32Array(vuAnaR.fftSize);
-    }
-    if (vuCtx && vuCtx.state === 'suspended') await vuCtx.resume();
-    setMicState('');
-  } catch (err) {
-    vuStream = null; vuCtx = null; vuAnaL = vuAnaR = null;
-    setMicState(err && err.name === 'NotAllowedError'
-      ? 'Доступ к микрофону запрещён — включите его через значок замка в адресной строке'
-      : 'Не удалось получить доступ к микрофону');
-  } finally {
-    vuBusy = false;
+    const ins = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
+    if (!ins.length) { vuDevSel.disabled = true; return; }
+    const cur = OPT.vuDev;
+    vuDevSel.innerHTML = '';
+    let haveCur = false;
+    ins.forEach((d, i) => {
+      const o = document.createElement('option');
+      o.value = d.deviceId;
+      o.textContent = d.label || ('вход ' + (i + 1));
+      if (d.deviceId === cur) haveCur = true;
+      vuDevSel.appendChild(o);
+    });
+    if (!haveCur) { OPT.vuDev = vuDevSel.value = ins[0].deviceId; saveOpt(); } // устройство исчезло — берём первый вход
+    vuDevSel.disabled = false;
+  } catch (e) { vuDevSel.disabled = true; }
+}
+async function vuStart(devId) {
+  vuStop();
+  vuPerm = '';
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    vuPerm = 'insecure';
+    const hint = vuDevHint();
+    vuSetState(hint ? 'Подсказка: ' + hint : 'доступ к записи звука браузером не поддерживается');
+    return;
   }
+  vuSetState('ожидание разрешения доступа к записи…');
+  const track = devId
+    ? { deviceId: { exact: devId }, echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+    : { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+  try {
+    vuStream = await navigator.mediaDevices.getUserMedia({ audio: track });
+  } catch (err) {
+    vuStream = null;
+    if (err && err.name === 'NotAllowedError') {
+      vuPerm = 'denied';
+      vuSetState('доступ запрещён — разрешите запись через значок замка в адресной строке и включите индикаторы снова');
+    } else if (err && err.name === 'NotFoundError') {
+      vuPerm = 'error';
+      vuSetState('устройство не найдено — выберите другой вход в списке');
+    } else {
+      vuPerm = 'error';
+      const hint = vuDevHint();
+      vuSetState('не удалось открыть устройство' + (err && err.message ? ': ' + err.message : '') + (hint ? '. ' + hint : ''));
+    }
+    return;
+  }
+  vuPerm = 'ok';
+  vuSetState('');
+  vuFillDevices();
+  // Анализатор уровней: каналы разделяет сплиттер, поэтому столбцы L и R живут независимо
+  vuAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (vuAudioCtx.state === 'suspended') vuAudioCtx.resume().catch(() => {});
+  const src2 = vuAudioCtx.createMediaStreamSource(vuStream);
+  const splitter = vuAudioCtx.createChannelSplitter(2);
+  src2.connect(splitter);
+  vuAnlL = vuAudioCtx.createAnalyser(); vuAnlL.fftSize = 1024;
+  vuAnlR = vuAudioCtx.createAnalyser(); vuAnlR.fftSize = 1024;
+  vuBufL = new Float32Array(vuAnlL.fftSize);
+  vuBufR = new Float32Array(vuAnlR.fftSize);
+  const mono = vuStream.getAudioTracks()[0] && (vuStream.getAudioTracks()[0].getSettings().channelCount || 2) < 2;
+  splitter.connect(vuAnlL, 0);
+  if (mono) splitter.connect(vuAnlR, 0); else splitter.connect(vuAnlR, 1); // моно-вход дублируется в оба столбца
+  vuLive = true;
 }
-function vuStopMic() {
-  if (vuStream) { vuStream.getTracks().forEach(t => t.stop()); vuStream = null; }
-  if (vuCtx) { try { vuCtx.close(); } catch (e) {} vuCtx = null; }
-  vuAnaL = vuAnaR = null;
-  vuDispL = vuDispR = 0;
-  setMicState('');
-}
-vuMaster.addEventListener('change', async () => {
+vuMaster.addEventListener('change', () => {
   OPT.inVU = OPT.outVU = OPT.micVU = OPT.auxVU = vuMaster.checked; // внутри сессии включается и выключается разом
-  if (vuMaster.checked) await vuRequestMic(); else vuStopMic();
+  vuDevRow.hidden = !vuMaster.checked;
+  if (vuMaster.checked) vuStart(OPT.vuDev);
+  else { vuStop(); vuPerm = ''; vuSetState(''); }
 });
+vuDevRow.hidden = !vuMaster.checked;
+// Смена устройства в списке: старый захват закрывается, новый открывается сразу
+vuDevSel.addEventListener('change', () => {
+  OPT.vuDev = vuDevSel.value;
+  saveOpt();
+  if (vuMaster.checked) vuStart(OPT.vuDev);
+});
+try { navigator.mediaDevices.addEventListener('devicechange', () => { if (vuPerm === 'ok') vuFillDevices(); }); } catch (e) {}
 // Галочка «Время по устройству»: при смене режима сразу обновляем отметку времени в строке статуса
 const devtimeEl = document.getElementById('opt_devtime');
 devtimeEl.addEventListener('change', () => {
@@ -2549,10 +2607,7 @@ vuTip.innerHTML =
   '<b>IN</b> — уровень сигнала на входе программы (L/R).<br>' +
   '<b>OUT</b> — уровень после мастер-громкости (L/R).<br>' +
   '<b>MIC</b> — сигнал с микрофона (L/R).<br>' +
-  '<b>AUX</b> — вспомогательный вход микшера (L/R).<br>' +
-  'Разрешение на звук запрашивается при включении индикаторов; источник '
-  + '(микрофон или системный вход) выбирается в диалоге браузера. Пока разрешения '
-  + 'нет, столбцы показывают демо-сигнал. Блок MIC отображает выбранный источник.';
+  '<b>AUX</b> — вспомогательный вход микшера (L/R).';
 document.body.appendChild(vuTip);
 let vuPinned = false;
 function placeVuTip() {
@@ -2690,6 +2745,12 @@ makeHint('hint_trackscroll',
   'секунду, между повторами — пауза в три пробела. Выключенная галочка возвращает статичное табло: название ' +
   'плавно ужинается или разбивается на две строки по тире.',
   'Как работает бегущее табло трека');
+makeHint('hint_vudev',
+  'Список входов записи компьютера: микрофон, «Стерео микшер», CABLE Output и другие. Сигнал выбранного входа ' +
+  'идёт на столбцы индикаторов вместо демо-режима: левый канал — левый столбец, правый — правый. Список ' +
+  'заполняется после разрешения доступа к записи, выбор запоминается. Смена пункта в списке переключает ' +
+  'источник сразу, без перезагрузки страницы.',
+  'Как работает выбор устройства звука');
 makeHint('hint_edchar',
   'Выбор буквы или знака, чьё расположение диодов вы правите. Правка видна на табло сразу и сохраняется.',
   'Как работает выбор буквы');
