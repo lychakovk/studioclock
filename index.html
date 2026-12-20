@@ -120,6 +120,7 @@
   <div class="sortrow" id="vurow_MIC" hidden="">Устройство MIC <select id="vudev_MIC" disabled=""></select><button type="button" class="hintbtn round" id="hint_vudev_MIC" title="Как работает выбор источника индикатора MIC" aria-label="Подсказка: источник индикатора MIC">?</button></div>
   <div class="sortrow" id="vurow_AUX" hidden="">Устройство AUX <select id="vudev_AUX" disabled=""></select><button type="button" class="hintbtn round" id="hint_vudev_AUX" title="Как работает выбор источника индикатора AUX" aria-label="Подсказка: источник индикатора AUX">?</button></div>
   <div class="sortrow" id="vurow_OUT" hidden="">Устройство OUT <select id="vudev_OUT" disabled=""></select><button type="button" class="hintbtn round" id="hint_vudev_OUT" title="Как работает выбор источника индикатора OUT" aria-label="Подсказка: источник индикатора OUT">?</button></div>
+  <div class="sortrow" id="vusmoothrow" hidden=""><label>Плавность <input type="range" id="opt_vusmooth" min="1" max="10" step="1"> <span id="vusmoothval">5</span></label><button type="button" class="hintbtn round" id="hint_vusmooth" title="Как работает плавность индикаторов" aria-label="Подсказка: плавность индикаторов">?</button></div>
   <span class="vustate" id="vustate_IN" hidden=""></span>
   <span class="vustate" id="vustate_MIC" hidden=""></span>
   <span class="vustate" id="vustate_AUX" hidden=""></span>
@@ -275,12 +276,13 @@ let DIMB_DIGITS = 0.07; // единая яркость тёмной подлож
 
 // Настройки из панели управления, хранятся в localStorage
 const DWELL_S = 5; // выдержка кадра табла погоды: фиксированные 5 с (регулятор убран из панели)
-const DEF_OPT = { h24:true, secs:true, dim:true, ring:true, reds:true, weather:true, cityName:true, city:-1, bright:100, gps:false, devtime:false, track:false, trackScroll:true, trackSpeed:4, inVU:false, outVU:false, micVU:false, auxVU:false, vuDevIn:'system', vuDevMic:'system', vuDevAux:'system', vuDevOut:'system' }; // city -1 — город не выбран; devtime — время всегда по устройству; индикаторы всегда стартуют выключенными
+const DEF_OPT = { h24:true, secs:true, dim:true, ring:true, reds:true, weather:true, cityName:true, city:-1, bright:100, gps:false, devtime:false, track:false, trackScroll:true, trackSpeed:4, vuSmooth:5, inVU:false, outVU:false, micVU:false, auxVU:false, vuDevIn:'system', vuDevMic:'system', vuDevAux:'system', vuDevOut:'system' }; // city -1 — город не выбран; devtime — время всегда по устройству; индикаторы всегда стартуют выключенными
 let OPT = Object.assign({}, DEF_OPT);
 try { Object.assign(OPT, JSON.parse(localStorage.getItem('wc_opt') || '{}')); } catch (e) {}
 // Индикация при запуске всегда отключена: прежнее сохранённое состояние индикаторов не применяется
 OPT.inVU = OPT.outVU = OPT.micVU = OPT.auxVU = false;
 if (!(OPT.trackSpeed >= 1 && OPT.trackSpeed <= 10)) OPT.trackSpeed = 4; // скорость бегущей строки: 1–10 клеток в секунду
+if (!(OPT.vuSmooth >= 1 && OPT.vuSmooth <= 10)) OPT.vuSmooth = 5; // плавность спада индикаторов: 1–10
 function saveOpt() {
   try { const c = Object.assign({}, OPT); delete c.inVU; delete c.outVU; delete c.micVU; delete c.auxVU; delete c.vuDev; // состояние индикаторов между перезагрузками не сохраняется
     localStorage.setItem('wc_opt', JSON.stringify(c)); } catch (e) {}
@@ -2198,7 +2200,11 @@ function vuFitSide(s0) {
   return s;
 }
 
+let lastFrameT = performance.now();
 function frame() {
+  const nowMs = performance.now();
+  const vuDt = Math.min(0.1, (nowMs - lastFrameT) / 1000); // дельта кадра; пауза в фоне ограничена, скачка спада нет
+  lastFrameT = nowMs;
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   // фон часов занимает весь холст: на дисплее 1920x1080 в полном экране
   // он ложится ровно на весь экран, без серых полей вокруг чёрного квадрата
@@ -2307,11 +2313,15 @@ function frame() {
     }
   };
   // Живой уровень каждого блока: пик канала с инерцией спада — столбец вспыхивает сразу,
-  // опадает плавно. Усиление 3.2 поднимает тихие сигналы, чтобы полная шкала была достижимой.
+  // опадает плавно. Спад считается по времени, а не за кадр: одинаковая скорость на любом
+  // мониторе (60 и 120 Гц показывают одно и то же движение). Ползунок «Плавность»: 1 — резкий
+  // спад, 5 — прежнее поведение (0,6 единицы шкалы в секунду), 10 — медленное опадание.
+  // Усиление 3.2 поднимает тихие сигналы, чтобы полная шкала была достижимой.
   const vuLevelsFor = (b) => {
     if (!b.live || !b.anlL) return null;
-    b.smL = Math.max(vuPeak(b.anlL, b.bufL), b.smL - 0.010);
-    b.smR = Math.max(b.anlR ? vuPeak(b.anlR, b.bufR) : b.smL, b.smR - 0.010);
+    const dec = vuDt * 0.6 * (11 - OPT.vuSmooth) / 6; // скорость спада в единицах шкалы за секунду
+    b.smL = Math.max(vuPeak(b.anlL, b.bufL), b.smL - dec);
+    b.smR = Math.max(b.anlR ? vuPeak(b.anlR, b.bufR) : b.smL, b.smR - dec);
     return [Math.min(1, b.smL * 3.2), Math.min(1, b.smR * 3.2)];
   };
   // один блок целиком: пара столбцов с реальным или демо-уровнем и подпись под ними
@@ -2611,9 +2621,22 @@ async function vuStart(b) {
   if (mono) splitter.connect(b.anlR, 0); else splitter.connect(b.anlR, 1); // моно-источник дублируется в оба столбца
   b.live = true;
 }
+// Плавность спада индикаторов: строка видна в панели только при включённых индикаторах
+const vuSmoothRow = document.getElementById('vusmoothrow');
+const vuSmoothEl = document.getElementById('opt_vusmooth');
+const vuSmoothVal = document.getElementById('vusmoothval');
+vuSmoothEl.value = OPT.vuSmooth;
+vuSmoothVal.textContent = OPT.vuSmooth;
+vuSmoothRow.hidden = !vuMaster.checked;
+vuSmoothEl.addEventListener('input', () => {
+  OPT.vuSmooth = +vuSmoothEl.value;
+  vuSmoothVal.textContent = OPT.vuSmooth;
+  saveOpt();
+});
 vuMaster.addEventListener('change', async () => {
   OPT.inVU = OPT.outVU = OPT.micVU = OPT.auxVU = vuMaster.checked; // внутри сессии включается и выключается разом
   VU_ORDER.forEach(id => { vuBlk[id].row.hidden = !vuMaster.checked; });
+  vuSmoothRow.hidden = !vuMaster.checked;
   if (vuMaster.checked) {
     for (const id of VU_ORDER) await vuStart(vuBlk[id]); // по очереди: у каждого захвата своё окно подтверждения
   } else {
@@ -2749,6 +2772,11 @@ function makeHint(btnId, tipHtml, title) {
   window.addEventListener('resize', () => { if (!tip.hidden) place(); });
 }
 
+makeHint('hint_vusmooth',
+  'Плавность опадания столбцов после вспышки: <b>1</b> — резкий спад, <b>10</b> — медленное «тягучее» опадание, как у стрелочного VU-метра. ' +
+  'По умолчанию <b>5</b> — прежняя скорость. Спад считается по времени, поэтому на мониторах с разной частотой кадров столбцы падают одинаково; ' +
+  'вспышка на пик сигнала остаётся мгновенной при любом значении.',
+  'Как работает плавность индикаторов');
 makeHint('hint_h24',
   'Часы показываются от <b>00</b> до <b>23</b>.<br>' +
   'Без галочки — 12-часовой счёт: полночь и полдень показываются как <b>12</b>, нуля нет.',
