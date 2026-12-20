@@ -146,6 +146,10 @@
     <label><input type="checkbox" id="opt_trackscroll">Бегущее табло трека</label>
     <button type="button" class="hintbtn round" id="hint_trackscroll" title="Как работает бегущее табло трека" aria-label="Подсказка: бегущее табло трека">?</button>
   </div>
+  <div class="sortrow" id="trackspeedrow">
+    <label>Скорость табло <input type="range" id="opt_trackspeed" min="1" max="10" step="1"> <span id="speedval">4 кл/с</span></label>
+    <button type="button" class="hintbtn round" id="hint_trackspeed" title="Как работает скорость табло" aria-label="Подсказка: скорость табло">?</button>
+  </div>
   <input type="file" id="trackfileinput" accept=".txt,text/plain" hidden="">
   <div id="edwrap">
     <div><button type="button" class="sortbtn on" id="edtoggle">Редактор светодиодов ▾</button></div>
@@ -257,16 +261,7 @@ const DIGITS = {
   'Ю': ["10111","10101","10101","10101","10101","10101","10111"],
   'Я': ["01111","10001","10001","01111","00101","01001","10001"],
   '.': ["00000","00000","00000","00000","00000","00000","00100"],
-  ',': ["00000","00000","00000","00000","00000","00100","01000"],
-  '%': ["11001","11010","00010","00100","01000","01011","10011"],
-  '+': ["00000","00100","00100","11111","00100","00100","00000"],
-  '*': ["00000","00100","10101","01110","10101","00100","00000"],
-  '/': ["00001","00010","00010","00100","01000","01000","10000"],
-  '=': ["00000","00000","11111","00000","11111","00000","00000"],
-  '(': ["00010","00100","01000","01000","01000","00100","00010"],
-  ')': ["01000","00100","00010","00010","00010","00100","01000"],
-  '!': ["00100","00100","00100","00100","00100","00000","00100"],
-  '?': ["01110","10001","00001","00110","00100","00000","00100"]
+  ',': ["00000","00000","00000","00000","00000","00100","01000"]
 };
 
 // Цвета: [r,g,b]
@@ -280,11 +275,12 @@ let DIMB_DIGITS = 0.07; // единая яркость тёмной подлож
 
 // Настройки из панели управления, хранятся в localStorage
 const DWELL_S = 5; // выдержка кадра табла погоды: фиксированные 5 с (регулятор убран из панели)
-const DEF_OPT = { h24:true, secs:true, dim:true, ring:true, reds:true, weather:true, cityName:true, city:-1, bright:100, gps:false, devtime:false, track:false, trackScroll:true, inVU:false, outVU:false, micVU:false, auxVU:false, vuDevIn:'system', vuDevMic:'system', vuDevAux:'system', vuDevOut:'system' }; // city -1 — город не выбран; devtime — время всегда по устройству; индикаторы всегда стартуют выключенными
+const DEF_OPT = { h24:true, secs:true, dim:true, ring:true, reds:true, weather:true, cityName:true, city:-1, bright:100, gps:false, devtime:false, track:false, trackScroll:true, trackSpeed:4, inVU:false, outVU:false, micVU:false, auxVU:false, vuDevIn:'system', vuDevMic:'system', vuDevAux:'system', vuDevOut:'system' }; // city -1 — город не выбран; devtime — время всегда по устройству; индикаторы всегда стартуют выключенными
 let OPT = Object.assign({}, DEF_OPT);
 try { Object.assign(OPT, JSON.parse(localStorage.getItem('wc_opt') || '{}')); } catch (e) {}
 // Индикация при запуске всегда отключена: прежнее сохранённое состояние индикаторов не применяется
 OPT.inVU = OPT.outVU = OPT.micVU = OPT.auxVU = false;
+if (!(OPT.trackSpeed >= 1 && OPT.trackSpeed <= 10)) OPT.trackSpeed = 4; // скорость бегущей строки: 1–10 клеток в секунду
 function saveOpt() {
   try { const c = Object.assign({}, OPT); delete c.inVU; delete c.outVU; delete c.micVU; delete c.auxVU; delete c.vuDev; // состояние индикаторов между перезагрузками не сохраняется
     localStorage.setItem('wc_opt', JSON.stringify(c)); } catch (e) {}
@@ -2134,7 +2130,7 @@ function vuProbe(side) {
   const mCell = side * 0.024;
   const mLeds = 12;                                 // диодов в столбце
   const mLedR = mCell * 0.40;
-  const mGapX = mCell * 4.3;                        // зазор между столбцами: с запасом под шкалу dB
+  const mGapX = mCell * 3.6;                        // зазор между столбцами каналов
   const mStepH = (mLeds - 1) * mCell;
   const mHalfW = mGapX / 2 + mLedR;                 // половина ширины блока диодов
   const inCell = mCell * 0.325;                     // клетка подписи: короткая английская матрица
@@ -2147,8 +2143,6 @@ function vuProbe(side) {
   const ringPad = side * 0.415 + side * 0.0163 * 3; // зелёный круг с запасом на свечение
   const circleLeft  = y => cx - Math.sqrt(Math.max(1, ringPad * ringPad - (y - cy) * (y - cy)));
   const circleRight = y => cx + Math.sqrt(Math.max(1, ringPad * ringPad - (y - cy) * (y - cy)));
-  const dbCell = mCell * 0.112;                     // клетка шкалы dB: заметно мельче клетки диодов
-  const dBLabels = ['+3DB','0DB','-3DB','-6DB','-10DB','-15DB','-20DB','-25DB','-30DB','-35DB','-40DB','-50DB'];
   const labelW = s => (s.length * 5 + (s.length - 1) * 0.9) * inCell;
   const halfOf = s => Math.max(mHalfW, labelW(s) / 2);
   const pos = { IN: null, MIC: null, AUX: null, OUT: null };
@@ -2185,7 +2179,7 @@ function vuProbe(side) {
     xr = c - hw - mGapX;
   }
   return { fit, pos, mCell, mLeds, mLedR, mGapX, mStepH, mHalfW, inCell,
-           mLabelH, mMargin, blockBot, labelY, colBot, colTop, dbCell, dBLabels };
+           mLabelH, mMargin, blockBot, labelY, colBot, colTop };
 }
 
 // vuFitSide ищет наибольший размер циферблата, при котором индикаторы
@@ -2320,23 +2314,11 @@ function frame() {
     b.smR = Math.max(b.anlR ? vuPeak(b.anlR, b.bufR) : b.smL, b.smR - 0.010);
     return [Math.min(1, b.smL * 3.2), Math.min(1, b.smR * 3.2)];
   };
-  // Шкала dB между столбцами блока: подпись у каждого диода, от верхнего
-  // красного до нижнего зелёного. Напечатана: постоянная яркость, без пульса
-  // и без приглушённых диодов в режиме подложки.
-  const drawDbScale = blockCx => {
-    for (let i = 0; i < G.mLeds; i++) {
-      const lbl = G.dBLabels[G.mLeds - 1 - i];      // i=0 — нижний диод, ему '-50DB'
-      const y = G.colBot - i * G.mCell;
-      const isRed = i >= G.mLeds - 2;               // две верхние ступени — красная зона
-      drawMatrix(lbl, blockCx, y, G.dbCell, isRed ? RED : GREEN, isRed ? 0.55 : 0.6, true);
-    }
-  };
-  // один блок целиком: пара столбцов с реальным или демо-уровнем, шкала и подпись под ними
+  // один блок целиком: пара столбцов с реальным или демо-уровнем и подпись под ними
   const drawBlock = (blockCx, name, ph, b) => {
     const lv = vuLevelsFor(b);
     drawVU(blockCx - G.mGapX / 2, lv ? lv[0] : vuLevel(now.getTime() / 1000 + ph));
     drawVU(blockCx + G.mGapX / 2, lv ? lv[1] : vuLevel(now.getTime() / 1000 + ph + 0.76));
-    drawDbScale(blockCx);
     drawMatrix(name, blockCx, G.labelY, G.inCell, GREEN, 0.9, false, DIMB_DIGITS);
   };
   const inPos  = OPT.inVU  ? G.pos.IN  : null;
@@ -2421,12 +2403,12 @@ function frame() {
         drawLine(trackText, a);
         return;
       }
-      // Бегущая строка: лента уходит влево со скоростью четыре клетки в секунду, между повторами —
+      // Бегущая строка: скорость задаёт ползунок «Скорость табло» (клетки в секунду), между повторами —
       // пауза в три пробела; позиция считается от общего времени страницы, поэтому смена трека
       // (RadioBOSS перезаписывает файл каждые две секунды) ленту не сбивает.
       const tape = trackText + '   ';
       const tapeW = strW(tape) * cl;
-      const x0 = cx + tapeW / 2 - (performance.now() / 1000 * 4 * cl) % tapeW;
+      const x0 = cx + tapeW / 2 - (performance.now() / 1000 * OPT.trackSpeed * cl) % tapeW;
       // Радиус обрезки — худший случай: режим не прыгает при переключении красных отметок
       const Rclip = Math.min(ringR - ledR, redRingR - redR);
       ctx.save();
@@ -2662,12 +2644,17 @@ for (const [id, key] of TOGGLES) {
   el.checked = !!OPT[key];
   el.addEventListener('change', () => { OPT[key] = el.checked; saveOpt(); });
 }
-// Бегущее табло трека: строка галочки видна в панели только при включённом табло трека
+// Бегущее табло трека: строка галочки видна в панели только при включённом табло трека,
+// строка скорости — только когда включено и табло трека, и бегущая строка
 const trackscrollRow = document.getElementById('trackscrollrow');
-trackscrollRow.hidden = !OPT.track;
-document.getElementById('opt_track').addEventListener('change', () => {
+const trackspeedRow = document.getElementById('trackspeedrow');
+const updTrackRows = () => {
   trackscrollRow.hidden = !OPT.track;
-});
+  trackspeedRow.hidden = !(OPT.track && OPT.trackScroll);
+};
+updTrackRows();
+document.getElementById('opt_track').addEventListener('change', updTrackRows);
+document.getElementById('opt_trackscroll').addEventListener('change', updTrackRows);
 // Правила привязки: одна круглая кнопка «?» показывает короткую всплывающую подсказку.
 // Наведение показывает подсказку, увод мыши прячет; клик закрепляет,
 // повторный клик, клик мимо или Esc — убирают. Галочка «Включение индикаторов» на правила не влияет.
@@ -2813,10 +2800,15 @@ makeHint('hint_track',
   'часы читают его сами. Файл выбирается один раз и дальше перечитывается с диска без диалогов; подходит файл .txt.',
   'Как работает табло трека');
 makeHint('hint_trackscroll',
-  'Включает бегущую строку: если название не помещается в круг, оно уходит влево со скоростью четыре клетки в ' +
-  'секунду, между повторами — пауза в три пробела. Выключенная галочка возвращает статичное табло: название ' +
-  'плавно ужинается или разбивается на две строки по тире.',
+  'Включает бегущую строку: если название не помещается в круг, оно уходит влево со скоростью, которую задаёт ' +
+  'ползунок «Скорость табло», между повторами — пауза в три пробела. Выключенная галочка возвращает статичное ' +
+  'табло: название плавно ужинается или разбивается на две строки по тире.',
   'Как работает бегущее табло трека');
+makeHint('hint_trackspeed',
+  'Скорость бегущей строки в клетках матрицы в секунду: от 1 (медленно) до 10 (быстро). По умолчанию — 4. ' +
+  'Скорость привязана к размеру клетки, а не к пикселям, поэтому на любом размере часов текст движется ' +
+  'с одинаковым темпом. Ползунок виден, когда включены табло трека и бегущая строка.',
+  'Как работает скорость табло');
 makeHint('hint_vudev_IN',
   'Источник сигнала для индикатора IN. Первый пункт списка — «Выход звуковой карты (системный звук)»: весь звук, который играет на выходе компьютера — RadioBOSS, плеер, уведомления. Браузер отдаёт системный звук только через захват экрана: при выборе откроется окно, где нужно выбрать «Весь экран» и отметить галочку «Звук системы». Ниже — входы записи: микрофон, «Стерео микшер», CABLE Output и другие. У каждого индикатора свой список и свой захват: смена источника в одном списке не влияет на остальные, выбор запоминается по каждому блоку отдельно.',
   'Как работает источник индикатора IN');
@@ -2870,6 +2862,17 @@ gpsEl.addEventListener('change', () => {
     if (wc) { weatherText = wc.text; weatherOk = wc.ok; } // возвращаем показания выбранного города из кэша
     loadWeather();
   }
+});
+
+// Ползунок скорости бегущего табло трека: 1–10 клеток в секунду
+const speedEl = document.getElementById('opt_trackspeed');
+const speedVal = document.getElementById('speedval');
+speedEl.value = OPT.trackSpeed;
+speedVal.textContent = OPT.trackSpeed + ' кл/с';
+speedEl.addEventListener('input', () => {
+  OPT.trackSpeed = +speedEl.value;
+  speedVal.textContent = OPT.trackSpeed + ' кл/с';
+  saveOpt();
 });
 
 const brightEl = document.getElementById('opt_bright');
