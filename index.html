@@ -51,7 +51,7 @@
   #panel .sortbtn.on { background:#a8ff3c; border-color:#a8ff3c; color:#0a0a0a; font-weight:bold; }
   #panel .sortbtn:disabled { opacity:.45; cursor:default; }
   #gpsstate { font-size:12px; color:#9a9a9a; }
-  #vustate { font-size:12px; color:#9a9a9a; }
+  .vustate { font-size:12px; color:#9a9a9a; }
   #gpsaddr { font-size:12px; color:#cfcfcf; display:block; line-height:1.35; max-width:100%; word-break:break-word; }
   #panel .optrow { display:flex; align-items:center; justify-content:space-between; gap:8px; }
   #panel .hintbtn { flex:0 0 auto; width:24px; height:24px; border-radius:4px; background:#262626; border:1px solid #333; color:#cfcfcf; font:bold 14px "PT Sans", Arial, sans-serif; cursor:pointer; padding:0; transition:background .2s, border-color .2s, color .2s; }
@@ -116,11 +116,14 @@
     <label><input type="checkbox" id="opt_vu">Включение индикаторов</label>
     <button type="button" class="hintbtn round" id="vuhintbtn" title="Правила привязки индикаторов" aria-label="Показать правила привязки индикаторов">?</button>
   </div>
-  <div class="sortrow" id="vudevrow" hidden="">
-    Источник звука <select id="vudevsel" disabled=""></select>
-    <button type="button" class="hintbtn round" id="hint_vudev" title="Как работает выбор устройства звука" aria-label="Подсказка: выбор устройства звука">?</button>
-  </div>
-  <span id="vustate" hidden=""></span>
+  <div class="sortrow" id="vurow_IN" hidden="">Устройство IN <select id="vudev_IN" disabled=""></select><button type="button" class="hintbtn round" id="hint_vudev_IN" title="Как работает выбор источника индикатора IN" aria-label="Подсказка: источник индикатора IN">?</button></div>
+  <div class="sortrow" id="vurow_MIC" hidden="">Устройство MIC <select id="vudev_MIC" disabled=""></select><button type="button" class="hintbtn round" id="hint_vudev_MIC" title="Как работает выбор источника индикатора MIC" aria-label="Подсказка: источник индикатора MIC">?</button></div>
+  <div class="sortrow" id="vurow_AUX" hidden="">Устройство AUX <select id="vudev_AUX" disabled=""></select><button type="button" class="hintbtn round" id="hint_vudev_AUX" title="Как работает выбор источника индикатора AUX" aria-label="Подсказка: источник индикатора AUX">?</button></div>
+  <div class="sortrow" id="vurow_OUT" hidden="">Устройство OUT <select id="vudev_OUT" disabled=""></select><button type="button" class="hintbtn round" id="hint_vudev_OUT" title="Как работает выбор источника индикатора OUT" aria-label="Подсказка: источник индикатора OUT">?</button></div>
+  <span class="vustate" id="vustate_IN" hidden=""></span>
+  <span class="vustate" id="vustate_MIC" hidden=""></span>
+  <span class="vustate" id="vustate_AUX" hidden=""></span>
+  <span class="vustate" id="vustate_OUT" hidden=""></span>
   <div class="optrow"><label><input type="checkbox" id="opt_weather">Табло погоды</label><button type="button" class="hintbtn round" id="hint_weather" title="Как работает табло погоды" aria-label="Подсказка: Табло погоды">?</button></div>
   <div class="optrow"><label><input type="checkbox" id="opt_cityname">Название города</label><button type="button" class="hintbtn round" id="hint_cityname" title="Как работает название города" aria-label="Подсказка: Название города">?</button></div>
     <div class="optrow"><label>Яркость <input type="range" id="opt_bright" min="40" max="110" step="5"> <span id="brightval">100%</span></label><button type="button" class="hintbtn round" id="hint_bright" title="Как работает яркость" aria-label="Подсказка: яркость">?</button></div>
@@ -268,16 +271,17 @@ let DIMB_DIGITS = 0.07; // единая яркость тёмной подлож
 
 // Настройки из панели управления, хранятся в localStorage
 const DWELL_S = 5; // выдержка кадра табла погоды: фиксированные 5 с (регулятор убран из панели)
-const DEF_OPT = { h24:true, secs:true, dim:true, ring:true, reds:true, weather:true, cityName:true, city:-1, bright:100, gps:false, devtime:false, track:false, trackScroll:true, inVU:false, outVU:false, micVU:false, auxVU:false, vuDev:'' }; // city -1 — город не выбран; devtime — время всегда по устройству; индикаторы всегда стартуют выключенными
+const DEF_OPT = { h24:true, secs:true, dim:true, ring:true, reds:true, weather:true, cityName:true, city:-1, bright:100, gps:false, devtime:false, track:false, trackScroll:true, inVU:false, outVU:false, micVU:false, auxVU:false, vuDevIn:'system', vuDevMic:'system', vuDevAux:'system', vuDevOut:'system' }; // city -1 — город не выбран; devtime — время всегда по устройству; индикаторы всегда стартуют выключенными
 let OPT = Object.assign({}, DEF_OPT);
 try { Object.assign(OPT, JSON.parse(localStorage.getItem('wc_opt') || '{}')); } catch (e) {}
 // Индикация при запуске всегда отключена: прежнее сохранённое состояние индикаторов не применяется
 OPT.inVU = OPT.outVU = OPT.micVU = OPT.auxVU = false;
 function saveOpt() {
-  try { const c = Object.assign({}, OPT); delete c.inVU; delete c.outVU; delete c.micVU; delete c.auxVU; // состояние индикаторов между перезагрузками не сохраняется
+  try { const c = Object.assign({}, OPT); delete c.inVU; delete c.outVU; delete c.micVU; delete c.auxVU; delete c.vuDev; // состояние индикаторов между перезагрузками не сохраняется
     localStorage.setItem('wc_opt', JSON.stringify(c)); } catch (e) {}
 }
 delete OPT.dwell; // прежнее сохранённое значение выдержки не используется
+delete OPT.vuDev; // прежний общий выбор устройства — источники теперь по блокам
 delete OPT.pulse; // прежнее сохранённое значение пульса не используется: свечение везде постоянное
 delete OPT.fadeH; delete OPT.fadeM; delete OPT.fadeS; // прежние ползунки плавности удалены: смена цифр мгновенная
 if (!Number.isInteger(OPT.city)) OPT.city = -1; // -1 — город не выбран: табло названия и температуры пустые; верхняя граница проверяется ниже, после объявления CITIES
@@ -2297,29 +2301,29 @@ function frame() {
       else if (OPT.dim) led(colX, py, G.mLedR, cCol, DIMB); // погашенный диод — по единой схеме подложки
     }
   };
-  // Живой уровень: пик канала с инерцией спада — столбец вспыхивает сразу, опадает плавно.
-  // Усиление 3.2 поднимает тихие сигналы, чтобы полная шкала была достижимой на громкой музыке.
-  let realL = null, realR = null;
-  if (vuLive && vuAnlL) {
-    vuSmL = Math.max(vuPeak(vuAnlL, vuBufL), vuSmL - 0.010);
-    vuSmR = Math.max(vuAnlR ? vuPeak(vuAnlR, vuBufR) : vuSmL, vuSmR - 0.010);
-    realL = Math.min(1, vuSmL * 3.2);
-    realR = Math.min(1, vuSmR * 3.2);
-  }
+  // Живой уровень каждого блока: пик канала с инерцией спада — столбец вспыхивает сразу,
+  // опадает плавно. Усиление 3.2 поднимает тихие сигналы, чтобы полная шкала была достижимой.
+  const vuLevelsFor = (b) => {
+    if (!b.live || !b.anlL) return null;
+    b.smL = Math.max(vuPeak(b.anlL, b.bufL), b.smL - 0.010);
+    b.smR = Math.max(b.anlR ? vuPeak(b.anlR, b.bufR) : b.smL, b.smR - 0.010);
+    return [Math.min(1, b.smL * 3.2), Math.min(1, b.smR * 3.2)];
+  };
   // один блок целиком: пара столбцов с реальным или демо-уровнем и подпись под ними
-  const drawBlock = (blockCx, name, ph) => {
-    drawVU(blockCx - G.mGapX / 2, realL !== null ? realL : vuLevel(now.getTime() / 1000 + ph));
-    drawVU(blockCx + G.mGapX / 2, realR !== null ? realR : vuLevel(now.getTime() / 1000 + ph + 0.76));
+  const drawBlock = (blockCx, name, ph, b) => {
+    const lv = vuLevelsFor(b);
+    drawVU(blockCx - G.mGapX / 2, lv ? lv[0] : vuLevel(now.getTime() / 1000 + ph));
+    drawVU(blockCx + G.mGapX / 2, lv ? lv[1] : vuLevel(now.getTime() / 1000 + ph + 0.76));
     drawMatrix(name, blockCx, G.labelY, G.inCell, GREEN, 0.9, false, DIMB_DIGITS);
   };
   const inPos  = OPT.inVU  ? G.pos.IN  : null;
   const micPos = OPT.micVU ? G.pos.MIC : null;
   const auxPos = OPT.auxVU ? G.pos.AUX : null;
   const outPos = OPT.outVU ? G.pos.OUT : null;
-  if (inPos  !== null) drawBlock(inPos,  'IN',  0);
-  if (micPos !== null) drawBlock(micPos, 'MIC', 1.13);
-  if (auxPos !== null) drawBlock(auxPos, 'AUX', 2.31);
-  if (outPos !== null) drawBlock(outPos, 'OUT', 3.07);
+  if (inPos  !== null) drawBlock(inPos,  'IN',  0,    vuBlk.IN);
+  if (micPos !== null) drawBlock(micPos, 'MIC', 1.13, vuBlk.MIC);
+  if (auxPos !== null) drawBlock(auxPos, 'AUX', 2.31, vuBlk.AUX);
+  if (outPos !== null) drawBlock(outPos, 'OUT', 3.07, vuBlk.OUT);
   }
   
   // --- Время ЧЧ:ММ, без наклона; группы часов и минут сдвинуты друг к другу на один диод ---
@@ -2461,155 +2465,169 @@ const TOGGLES = [
   ['opt_trackscroll', 'trackScroll'],
 ];
 // Включение индикаторов: одна галочка включает и выключает все четыре индикатора сразу.
+// Включение индикаторов: одна галочка включает и выключает все четыре индикатора сразу.
 const vuMaster = document.getElementById('opt_vu');
 vuMaster.checked = false; // при запуске индикация всегда выключена
-const vuDevRow = document.getElementById('vudevrow');
-const vuDevSel = document.getElementById('vudevsel');
-const vuState = document.getElementById('vustate');
-// --- Выбор устройства звука и захват уровня ---
-// Строка выбора устройства видна вместе с индикаторами. Сигнал выбранного входа
-// записи идёт на все включённые блоки: левый канал — левый столбец, правый — правый.
-// Пока захват не разрешён или не выбран, столбцы живут демо-сигналом.
-let vuStream = null;      // MediaStream выбранного входа
-let vuAudioCtx = null;    // аудиоконтекст анализатора
-let vuAnlL = null, vuAnlR = null; // анализаторы левого и правого каналов
-let vuBufL = null, vuBufR = null; // буферы отсчётов анализаторов
-let vuSmL = 0, vuSmR = 0; // сглаженные уровни с инерцией спада
-let vuLive = false;       // true — столбцы показывают реальный сигнал
-let vuPerm = '';          // '', 'ok', 'denied', 'insecure', 'error'
-function vuSetState(t) { vuState.textContent = t || ''; vuState.hidden = !t; }
+// --- Источник звука у каждого индикатора свой ---
+// Первый пункт списка — «Выход звуковой карты (системный звук)»: браузер отдаёт системный звук
+// только через захват экрана, при выборе откроется окно, где нужно выбрать «Весь экран» и
+// отметить галочку «Звук системы». Ниже — входы записи. Списки и захваты независимы:
+// смена источника в одном списке не трогает остальные блоки.
+const VU_ORDER = ['IN', 'MIC', 'AUX', 'OUT'];
+const VU_KEY = { IN: 'vuDevIn', MIC: 'vuDevMic', AUX: 'vuDevAux', OUT: 'vuDevOut' };
+const vuBlk = {};
+VU_ORDER.forEach(id => {
+  vuBlk[id] = {
+    id,
+    row: document.getElementById('vurow_' + id),
+    sel: document.getElementById('vudev_' + id),
+    state: document.getElementById('vustate_' + id),
+    stream: null, ctx: null, anlL: null, anlR: null, bufL: null, bufR: null,
+    smL: 0, smR: 0, live: false
+  };
+});
+function vuSetState(b, t) { b.state.textContent = t || ''; b.state.hidden = !t; }
 function vuDevHint() {    // подсказка, если запись браузер не даёт
   const proto = location.protocol;
   if (proto === 'file:' || proto === 'content:') return 'страница открыта как локальный файл — доступ к записи звука браузеры для него блокируют. Откройте часы через локальный сервер по адресу http://localhost.';
   if (window.isSecureContext === false) return 'страница открыта по незащищённому протоколу — доступ к записи звука работает только по https или на http://localhost.';
   return '';
 }
-function vuStop() {
-  vuLive = false;
-  if (vuStream) { for (const t of vuStream.getTracks()) t.stop(); vuStream = null; }
-  if (vuAudioCtx) { try { vuAudioCtx.close(); } catch (e) {} vuAudioCtx = null; }
-  vuAnlL = vuAnlR = null;
-  vuSmL = vuSmR = 0;
+function vuStop(b) {
+  b.live = false;
+  if (b.stream) { for (const t of b.stream.getTracks()) t.stop(); b.stream = null; }
+  if (b.ctx) { try { b.ctx.close(); } catch (e) {} b.ctx = null; }
+  b.anlL = b.anlR = null;
+  b.smL = b.smR = 0;
 }
+function vuStopAll() { VU_ORDER.forEach(id => vuStop(vuBlk[id])); }
 function vuPeak(anl, buf) { // пик отсчётов канала: 0..1
   anl.getFloatTimeDomainData(buf);
   let p = 0;
   for (let i = 0; i < buf.length; i++) { const a = Math.abs(buf[i]); if (a > p) p = a; }
   return p;
 }
-// Список входов записи: имена браузер отдаёт только после разрешения доступа.
-// Пока разрешение не дано, пункты подписаны нейтрально — «вход 1», «вход 2»…
-// Значение списка «Выход звуковой карты»: захват системного звука — всего, что играет на выходе звуковой карты
-const VU_LOOPBACK = '__loopback__';
-// Список источников: системный выход звуковой карты (по умолчанию) и входы записи.
-// Имена входов браузер отдаёт только после разрешения доступа — пока они подписаны «вход 1», «вход 2»…
-async function vuFillDevices() {
+// Список источников блока: системный выход + входы записи. Имена входов браузер отдаёт
+// только после разрешения доступа — до него пункты подписаны нейтрально: «вход 1», «вход 2»…
+async function vuFillDevices(b) {
+  const sel = b.sel;
   try {
     const ins = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
-    const cur = OPT.vuDev || VU_LOOPBACK;
-    vuDevSel.innerHTML = '';
-    let haveCur = (cur === VU_LOOPBACK);
-    const lo = document.createElement('option');
-    lo.value = VU_LOOPBACK;
-    lo.textContent = 'Выход звуковой карты (системный звук)';
-    vuDevSel.appendChild(lo);
+    sel.innerHTML = '';
+    const sys = document.createElement('option');
+    sys.value = 'system';
+    sys.textContent = 'Выход звуковой карты (системный звук)';
+    sel.appendChild(sys);
     ins.forEach((d, i) => {
       const o = document.createElement('option');
       o.value = d.deviceId;
       o.textContent = d.label || ('вход ' + (i + 1));
-      if (d.deviceId === cur) haveCur = true;
-      vuDevSel.appendChild(o);
+      sel.appendChild(o);
     });
-    if (!haveCur) { OPT.vuDev = VU_LOOPBACK; saveOpt(); } // источник исчез — возвращаемся к выходу карты
-    vuDevSel.value = OPT.vuDev;
-    vuDevSel.disabled = false;
-  } catch (e) { vuDevSel.disabled = true; }
+    let cur = OPT[VU_KEY[b.id]] || 'system';
+    let ok = false;
+    for (const o of sel.options) if (o.value === cur) { ok = true; break; }
+    if (!ok) cur = 'system'; // устройство исчезло — возвращаем системный выход
+    sel.value = cur;
+    OPT[VU_KEY[b.id]] = cur;
+    saveOpt();
+    sel.disabled = false;
+  } catch (e) { sel.disabled = true; }
 }
-async function vuStart(devId) {
-  vuStop();
-  vuPerm = '';
-  if (!devId) devId = VU_LOOPBACK; // пустой сохранённый выбор — берём выход звуковой карты
-  const md = navigator.mediaDevices || {};
-  if (!md.getUserMedia || !md.getDisplayMedia) {
-    vuPerm = 'insecure';
+async function vuStart(b) {
+  vuStop(b);
+  const devId = OPT[VU_KEY[b.id]] || 'system';
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     const hint = vuDevHint();
-    vuSetState(hint ? 'Подсказка: ' + hint : 'доступ к записи звука браузером не поддерживается');
+    vuSetState(b, hint ? 'Подсказка: ' + hint : 'доступ к записи звука браузером не поддерживается');
     return;
   }
-  try {
-    if (devId === VU_LOOPBACK) {
-      // Системный звук: браузер отдаёт его только вместе с захватом экрана, поэтому
-      // запрашиваем экран и берём из ответа только звуковую дорожку (видео останавливаем).
-      vuSetState('в окне захвата выберите «Весь экран» и отметьте галочку «Звук системы»…');
-      const ds = await md.getDisplayMedia({ video: true, audio: true });
-      const at = ds.getAudioTracks()[0];
-      if (!at) {
-        for (const t of ds.getTracks()) t.stop();
-        vuPerm = 'error';
-        vuSetState('звук системы не захвачен: при выборе экрана нужна галочка «Звук системы» — включите индикаторы снова');
-        return;
+  if (devId === 'system') {
+    // Системный звук браузер отдаёт только вместе с захватом экрана; видео-дорожку сразу закрываем
+    if (!navigator.mediaDevices.getDisplayMedia) {
+      vuSetState(b, 'захват системного звука этим браузером не поддерживается — выберите вход записи в списке');
+      return;
+    }
+    vuSetState(b, 'выберите «Весь экран» и отметьте галочку «Звук системы»…');
+    let disp = null;
+    try {
+      disp = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    } catch (err) {
+      vuSetState(b, err && err.name === 'NotAllowedError'
+        ? 'захват не разрешён — выберите «Выход звуковой карты» в списке ещё раз и подтвердите показ'
+        : 'захват системного звука не удался — выберите «Выход звуковой карты» в списке ещё раз');
+      return;
+    }
+    const at = disp.getAudioTracks()[0];
+    if (!at) {
+      for (const t of disp.getTracks()) t.stop();
+      vuSetState(b, 'звук системы не захвачен — выберите «Выход звуковой карты» ещё раз и отметьте галочку «Звук системы»');
+      return;
+    }
+    disp.getVideoTracks().forEach(t => t.stop());
+    b.stream = new MediaStream([at]);
+    at.addEventListener('ended', () => { // «Прекратить показ» в панели браузера
+      b.live = false;
+      b.stream = null;
+      vuSetState(b, 'захват звука остановлен — выберите «Выход звуковой карты» в списке ещё раз');
+    });
+  } else {
+    vuSetState(b, 'ожидание разрешения доступа к записи…');
+    try {
+      b.stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: devId }, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    } catch (err) {
+      b.stream = null;
+      if (err && err.name === 'NotAllowedError') {
+        vuSetState(b, 'доступ запрещён — разрешите запись через значок замка в адресной строке и включите индикаторы снова');
+      } else if (err && err.name === 'NotFoundError') {
+        vuSetState(b, 'устройство не найдено — выберите другой источник в списке');
+      } else {
+        const hint = vuDevHint();
+        vuSetState(b, 'не удалось открыть устройство' + (err && err.message ? ': ' + err.message : '') + (hint ? '. ' + hint : ''));
       }
-      ds.getVideoTracks().forEach(t => t.stop()); // видео не нужно — закрываем сразу
-      vuStream = new MediaStream([at]);
-      at.addEventListener('ended', () => {        // «Прекратить показ» в панели браузера гасит захват
-        if (vuPerm === 'ok') { vuLive = false; vuSmL = vuSmR = 0; vuSetState('захват звука остановлен — включите индикаторы снова'); }
-      });
-    } else {
-      vuSetState('ожидание разрешения доступа к записи…');
-      const track = devId
-        ? { deviceId: { exact: devId }, echoCancellation: false, noiseSuppression: false, autoGainControl: false }
-        : { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
-      vuStream = await md.getUserMedia({ audio: track });
+      return;
     }
-  } catch (err) {
-    vuStream = null;
-    if (err && err.name === 'NotAllowedError') {
-      vuPerm = 'denied';
-      vuSetState(devId === VU_LOOPBACK
-        ? 'захват отменён — включите индикаторы снова и в окне захвата отметьте «Звук системы»'
-        : 'доступ запрещён — разрешите запись через значок замка в адресной строке и включите индикаторы снова');
-    } else if (err && err.name === 'NotFoundError') {
-      vuPerm = 'error';
-      vuSetState('устройство не найдено — выберите другой источник в списке');
-    } else {
-      vuPerm = 'error';
-      const hint = vuDevHint();
-      vuSetState('не удалось открыть источник звука' + (err && err.message ? ': ' + err.message : '') + (hint ? '. ' + hint : ''));
-    }
-    return;
   }
-  vuPerm = 'ok';
-  vuSetState('');
-  vuFillDevices();
+  vuSetState(b, '');
+  vuFillDevices(b);
   // Анализатор уровней: каналы разделяет сплиттер, поэтому столбцы L и R живут независимо
-  vuAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  if (vuAudioCtx.state === 'suspended') vuAudioCtx.resume().catch(() => {});
-  const src2 = vuAudioCtx.createMediaStreamSource(vuStream);
-  const splitter = vuAudioCtx.createChannelSplitter(2);
+  b.ctx = new (window.AudioContext || window.webkitAudioContext)();
+  if (b.ctx.state === 'suspended') b.ctx.resume().catch(() => {});
+  const src2 = b.ctx.createMediaStreamSource(b.stream);
+  const splitter = b.ctx.createChannelSplitter(2);
   src2.connect(splitter);
-  vuAnlL = vuAudioCtx.createAnalyser(); vuAnlL.fftSize = 1024;
-  vuAnlR = vuAudioCtx.createAnalyser(); vuAnlR.fftSize = 1024;
-  vuBufL = new Float32Array(vuAnlL.fftSize);
-  vuBufR = new Float32Array(vuAnlR.fftSize);
-  const mono = vuStream.getAudioTracks()[0] && (vuStream.getAudioTracks()[0].getSettings().channelCount || 2) < 2;
-  splitter.connect(vuAnlL, 0);
-  if (mono) splitter.connect(vuAnlR, 0); else splitter.connect(vuAnlR, 1); // моно-источник дублируется в оба столбца
-  vuLive = true;
+  b.anlL = b.ctx.createAnalyser(); b.anlL.fftSize = 1024;
+  b.anlR = b.ctx.createAnalyser(); b.anlR.fftSize = 1024;
+  b.bufL = new Float32Array(b.anlL.fftSize);
+  b.bufR = new Float32Array(b.anlR.fftSize);
+  const at = b.stream.getAudioTracks()[0];
+  const mono = !at || (at.getSettings().channelCount || 2) < 2;
+  splitter.connect(b.anlL, 0);
+  if (mono) splitter.connect(b.anlR, 0); else splitter.connect(b.anlR, 1); // моно-источник дублируется в оба столбца
+  b.live = true;
 }
-vuMaster.addEventListener('change', () => {
+vuMaster.addEventListener('change', async () => {
   OPT.inVU = OPT.outVU = OPT.micVU = OPT.auxVU = vuMaster.checked; // внутри сессии включается и выключается разом
-  vuDevRow.hidden = !vuMaster.checked;
-  if (vuMaster.checked) vuStart(OPT.vuDev);
-  else { vuStop(); vuPerm = ''; vuSetState(''); }
+  VU_ORDER.forEach(id => { vuBlk[id].row.hidden = !vuMaster.checked; });
+  if (vuMaster.checked) {
+    for (const id of VU_ORDER) await vuStart(vuBlk[id]); // по очереди: у каждого захвата своё окно подтверждения
+  } else {
+    vuStopAll();
+    VU_ORDER.forEach(id => vuSetState(vuBlk[id], ''));
+  }
 });
-vuDevRow.hidden = !vuMaster.checked;
-// Смена источника в списке: старый захват закрывается, новый открывается сразу
-vuDevSel.addEventListener('change', () => {
-  OPT.vuDev = vuDevSel.value;
-  saveOpt();
-  if (vuMaster.checked) vuStart(OPT.vuDev);
+VU_ORDER.forEach(id => {
+  const b = vuBlk[id];
+  b.row.hidden = !vuMaster.checked;
+  // Смена источника в списке блока: старый захват закрывается, новый открывается сразу
+  b.sel.addEventListener('change', () => {
+    OPT[VU_KEY[id]] = b.sel.value;
+    saveOpt();
+    if (vuMaster.checked) vuStart(b);
+  });
+  vuFillDevices(b);
 });
-try { navigator.mediaDevices.addEventListener('devicechange', () => { if (vuPerm === 'ok') vuFillDevices(); }); } catch (e) {}
+try { navigator.mediaDevices.addEventListener('devicechange', () => { VU_ORDER.forEach(id => vuFillDevices(vuBlk[id])); }); } catch (e) {}
 // Галочка «Время по устройству»: при смене режима сразу обновляем отметку времени в строке статуса
 const devtimeEl = document.getElementById('opt_devtime');
 devtimeEl.addEventListener('change', () => {
@@ -2776,9 +2794,18 @@ makeHint('hint_trackscroll',
   'секунду, между повторами — пауза в три пробела. Выключенная галочка возвращает статичное табло: название ' +
   'плавно ужинается или разбивается на две строки по тире.',
   'Как работает бегущее табло трека');
-makeHint('hint_vudev',
-  'Источник сигнала для столбцов индикаторов. По умолчанию — «Выход звуковой карты (системный звук)»: всё, что играет на компьютере (в том числе RadioBOSS). При включении браузер откроет окно захвата — выберите «Весь экран» и отметьте галочку «Звук системы». Ниже в списке — входы записи: микрофон, «Стерео микшер», CABLE Output и другие; сигнал выбранного входа идёт на столбцы вместо демо-режима: левый канал — левый столбец, правый — правый. Выбор запоминается, смена пункта переключает источник сразу, без перезагрузки страницы.',
-  'Как работает выбор устройства звука');
+makeHint('hint_vudev_IN',
+  'Источник сигнала для индикатора IN. Первый пункт списка — «Выход звуковой карты (системный звук)»: весь звук, который играет на выходе компьютера — RadioBOSS, плеер, уведомления. Браузер отдаёт системный звук только через захват экрана: при выборе откроется окно, где нужно выбрать «Весь экран» и отметить галочку «Звук системы». Ниже — входы записи: микрофон, «Стерео микшер», CABLE Output и другие. У каждого индикатора свой список и свой захват: смена источника в одном списке не влияет на остальные, выбор запоминается по каждому блоку отдельно.',
+  'Как работает источник индикатора IN');
+makeHint('hint_vudev_MIC',
+  'Источник сигнала для индикатора MIC. Первый пункт списка — «Выход звуковой карты (системный звук)»: весь звук, который играет на выходе компьютера — RadioBOSS, плеер, уведомления. Браузер отдаёт системный звук только через захват экрана: при выборе откроется окно, где нужно выбрать «Весь экран» и отметить галочку «Звук системы». Ниже — входы записи: микрофон, «Стерео микшер», CABLE Output и другие. У каждого индикатора свой список и свой захват: смена источника в одном списке не влияет на остальные, выбор запоминается по каждому блоку отдельно.',
+  'Как работает источник индикатора MIC');
+makeHint('hint_vudev_AUX',
+  'Источник сигнала для индикатора AUX. Первый пункт списка — «Выход звуковой карты (системный звук)»: весь звук, который играет на выходе компьютера — RadioBOSS, плеер, уведомления. Браузер отдаёт системный звук только через захват экрана: при выборе откроется окно, где нужно выбрать «Весь экран» и отметить галочку «Звук системы». Ниже — входы записи: микрофон, «Стерео микшер», CABLE Output и другие. У каждого индикатора свой список и свой захват: смена источника в одном списке не влияет на остальные, выбор запоминается по каждому блоку отдельно.',
+  'Как работает источник индикатора AUX');
+makeHint('hint_vudev_OUT',
+  'Источник сигнала для индикатора OUT. Первый пункт списка — «Выход звуковой карты (системный звук)»: весь звук, который играет на выходе компьютера — RadioBOSS, плеер, уведомления. Браузер отдаёт системный звук только через захват экрана: при выборе откроется окно, где нужно выбрать «Весь экран» и отметить галочку «Звук системы». Ниже — входы записи: микрофон, «Стерео микшер», CABLE Output и другие. У каждого индикатора свой список и свой захват: смена источника в одном списке не влияет на остальные, выбор запоминается по каждому блоку отдельно.',
+  'Как работает источник индикатора OUT');
 makeHint('hint_edchar',
   'Выбор буквы или знака, чьё расположение диодов вы правите. Правка видна на табло сразу и сохраняется.',
   'Как работает выбор буквы');
