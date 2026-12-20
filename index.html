@@ -50,6 +50,7 @@
   #panel .sortbtn.on { background:#a8ff3c; border-color:#a8ff3c; color:#0a0a0a; font-weight:bold; }
   #panel .sortbtn:disabled { opacity:.45; cursor:default; }
   #gpsstate { font-size:12px; color:#9a9a9a; }
+  #micstate { font-size:12px; color:#9a9a9a; }
   #gpsaddr { font-size:12px; color:#cfcfcf; display:block; line-height:1.35; max-width:100%; word-break:break-word; }
   #panel .optrow { display:flex; align-items:center; justify-content:space-between; gap:8px; }
   #panel .hintbtn { flex:0 0 auto; width:24px; height:24px; border-radius:4px; background:#262626; border:1px solid #333; color:#cfcfcf; font:bold 14px "PT Sans", Arial, sans-serif; cursor:pointer; padding:0; transition:background .2s, border-color .2s, color .2s; }
@@ -114,6 +115,7 @@
     <label><input type="checkbox" id="opt_vu">Включение индикаторов</label>
     <button type="button" class="hintbtn round" id="vuhintbtn" title="Правила привязки индикаторов" aria-label="Показать правила привязки индикаторов">?</button>
   </div>
+  <span id="micstate"></span>
   <div class="optrow"><label><input type="checkbox" id="opt_weather">Табло погоды</label><button type="button" class="hintbtn round" id="hint_weather" title="Как работает табло погоды" aria-label="Подсказка: Табло погоды">?</button></div>
   <div class="optrow"><label><input type="checkbox" id="opt_cityname">Название города</label><button type="button" class="hintbtn round" id="hint_cityname" title="Как работает название города" aria-label="Подсказка: Название города">?</button></div>
     <div class="optrow"><label>Яркость <input type="range" id="opt_bright" min="40" max="110" step="5"> <span id="brightval">100%</span></label><button type="button" class="hintbtn round" id="hint_bright" title="Как работает яркость" aria-label="Подсказка: яркость">?</button></div>
@@ -2263,9 +2265,22 @@ function frame() {
   // у правого. Колонки растут снизу вверх, красная зона — наверху столбца, как у
   // классического VU-метра. Геометрию и расстановку считает vuProbe — та же функция,
   // что подгоняет размер циферблата, поэтому блоки гарантированно не наезжают
-  // друг на друга и на кольцо даже на узких экранах. Сети реального звука у
-  // страницы нет, поэтому уровни каналов идут демо-сигналом: плавная сумма
-  // нескольких синусоид даёт живое «дыхание» как у настоящего VU-метра.
+  // друг на друга и на кольцо даже на узких экранах. Пока доступ к записи не
+  // разрешён, уровни идут демо-сигналом: плавная сумма синусоид даёт живое
+  // «дыхание» как у настоящего VU-метра. Для блока MIC, если доступ разрешён,
+  // уровень берётся из анализатора реального звука (см. vuRequestMic).
+  if (vuAnaL) {
+    vuAnaL.getFloatTimeDomainData(vuBufL);
+    vuAnaR.getFloatTimeDomainData(vuBufR);
+    let pL = 0, pR = 0;
+    for (let i = 0; i < vuBufL.length; i++) {
+      const aL = Math.abs(vuBufL[i]); if (aL > pL) pL = aL;
+      const aR = Math.abs(vuBufR[i]); if (aR > pR) pR = aR;
+    }
+    pL = Math.min(1, pL * 1.5); pR = Math.min(1, pR * 1.5);
+    vuDispL = Math.max(pL, vuDispL * 0.92); // подъём мгновенный, спад плавный
+    vuDispR = Math.max(pR, vuDispR * 0.92);
+  }
   const G = vuProbe(side);
   const vuLevel = t => {
     const v = 0.42 + 0.30 * Math.sin(t * 2.1) * Math.sin(t * 0.73 + 1.3)
@@ -2288,9 +2303,14 @@ function frame() {
     }
   };
   // один блок целиком: пара столбцов с демо-уровнем и подпись под ними
-  const drawBlock = (blockCx, name, ph) => {
-    drawVU(blockCx - G.mGapX / 2, vuLevel(now.getTime() / 1000 + ph));
-    drawVU(blockCx + G.mGapX / 2, vuLevel(now.getTime() / 1000 + ph + 0.76));
+  const drawBlock = (blockCx, name, ph, real) => {
+    if (real) {
+      drawVU(blockCx - G.mGapX / 2, real[0]);  // левый канал реального сигнала
+      drawVU(blockCx + G.mGapX / 2, real[1]);  // правый канал реального сигнала
+    } else {
+      drawVU(blockCx - G.mGapX / 2, vuLevel(now.getTime() / 1000 + ph));
+      drawVU(blockCx + G.mGapX / 2, vuLevel(now.getTime() / 1000 + ph + 0.76));
+    }
     drawMatrix(name, blockCx, G.labelY, G.inCell, GREEN, 0.9, false, DIMB_DIGITS);
   };
   const inPos  = OPT.inVU  ? G.pos.IN  : null;
@@ -2298,7 +2318,7 @@ function frame() {
   const auxPos = OPT.auxVU ? G.pos.AUX : null;
   const outPos = OPT.outVU ? G.pos.OUT : null;
   if (inPos  !== null) drawBlock(inPos,  'IN',  0);
-  if (micPos !== null) drawBlock(micPos, 'MIC', 1.13);
+  if (micPos !== null) drawBlock(micPos, 'MIC', 1.13, vuAnaL ? [vuDispL, vuDispR] : null);
   if (auxPos !== null) drawBlock(auxPos, 'AUX', 2.31);
   if (outPos !== null) drawBlock(outPos, 'OUT', 3.07);
   }
@@ -2444,8 +2464,62 @@ const TOGGLES = [
 // Включение индикаторов: одна галочка включает и выключает все четыре индикатора сразу.
 const vuMaster = document.getElementById('opt_vu');
 vuMaster.checked = false; // при запуске индикация всегда выключена
-vuMaster.addEventListener('change', () => {
+// Разрешение на микрофон: при включении индикаторов страница просит доступ к
+// записи звука — браузер один раз показывает стандартный диалог (в Chrome и Edge
+// в нём же выбирается источник: физический микрофон или системный вход вроде
+// «Стерео микшер» / CABLE Output). Разрешённый сигнал живёт в анализаторе
+// уровней, и блок MIC рисует его вместо демо-сигнала.
+let vuStream = null, vuCtx = null;
+let vuAnaL = null, vuAnaR = null, vuBufL = null, vuBufR = null;
+let vuDispL = 0, vuDispR = 0; // сглаженные уровни каналов L/R, 0..1
+let vuBusy = false;           // защита от повторного запроса в один клик
+const micstate = document.getElementById('micstate');
+function setMicState(text) { micstate.textContent = text || ''; }
+async function vuRequestMic() {
+  if (vuBusy) return;
+  vuBusy = true;
+  try {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setMicState('Браузер не даёт доступ к записи звука — откройте часы в Chrome или Edge');
+      return;
+    }
+    if (!vuStream) {
+      setMicState('Запрашиваю доступ к микрофону…');
+      vuStream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+      });
+      vuCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const src = vuCtx.createMediaStreamSource(vuStream);
+      const split = vuCtx.createChannelSplitter(2);
+      vuAnaL = vuCtx.createAnalyser(); vuAnaL.fftSize = 1024;
+      vuAnaR = vuCtx.createAnalyser(); vuAnaR.fftSize = 1024;
+      src.connect(split);
+      split.connect(vuAnaL, 0);
+      split.connect(vuAnaR, 1);
+      vuBufL = new Float32Array(vuAnaL.fftSize);
+      vuBufR = new Float32Array(vuAnaR.fftSize);
+    }
+    if (vuCtx && vuCtx.state === 'suspended') await vuCtx.resume();
+    setMicState('');
+  } catch (err) {
+    vuStream = null; vuCtx = null; vuAnaL = vuAnaR = null;
+    setMicState(err && err.name === 'NotAllowedError'
+      ? 'Доступ к микрофону запрещён — включите его через значок замка в адресной строке'
+      : 'Не удалось получить доступ к микрофону');
+  } finally {
+    vuBusy = false;
+  }
+}
+function vuStopMic() {
+  if (vuStream) { vuStream.getTracks().forEach(t => t.stop()); vuStream = null; }
+  if (vuCtx) { try { vuCtx.close(); } catch (e) {} vuCtx = null; }
+  vuAnaL = vuAnaR = null;
+  vuDispL = vuDispR = 0;
+  setMicState('');
+}
+vuMaster.addEventListener('change', async () => {
   OPT.inVU = OPT.outVU = OPT.micVU = OPT.auxVU = vuMaster.checked; // внутри сессии включается и выключается разом
+  if (vuMaster.checked) await vuRequestMic(); else vuStopMic();
 });
 // Галочка «Время по устройству»: при смене режима сразу обновляем отметку времени в строке статуса
 const devtimeEl = document.getElementById('opt_devtime');
@@ -2475,7 +2549,10 @@ vuTip.innerHTML =
   '<b>IN</b> — уровень сигнала на входе программы (L/R).<br>' +
   '<b>OUT</b> — уровень после мастер-громкости (L/R).<br>' +
   '<b>MIC</b> — сигнал с микрофона (L/R).<br>' +
-  '<b>AUX</b> — вспомогательный вход микшера (L/R).';
+  '<b>AUX</b> — вспомогательный вход микшера (L/R).<br>' +
+  'Разрешение на звук запрашивается при включении индикаторов; источник '
+  + '(микрофон или системный вход) выбирается в диалоге браузера. Пока разрешения '
+  + 'нет, столбцы показывают демо-сигнал. Блок MIC отображает выбранный источник.';
 document.body.appendChild(vuTip);
 let vuPinned = false;
 function placeVuTip() {
