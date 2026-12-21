@@ -120,17 +120,17 @@
   <div class="sortrow" id="vurow_MIC" hidden="">Устройство MIC <select id="vudev_MIC" disabled=""></select><button type="button" class="hintbtn round" id="hint_vudev_MIC" title="Как работает выбор источника индикатора MIC" aria-label="Подсказка: источник индикатора MIC">?</button></div>
   <div class="sortrow" id="vurow_AUX" hidden="">Устройство AUX <select id="vudev_AUX" disabled=""></select><button type="button" class="hintbtn round" id="hint_vudev_AUX" title="Как работает выбор источника индикатора AUX" aria-label="Подсказка: источник индикатора AUX">?</button></div>
   <div class="sortrow" id="vurow_OUT" hidden="">Устройство OUT <select id="vudev_OUT" disabled=""></select><button type="button" class="hintbtn round" id="hint_vudev_OUT" title="Как работает выбор источника индикатора OUT" aria-label="Подсказка: источник индикатора OUT">?</button></div>
-  <div class="sortrow" id="vusmoothrow" hidden=""><label>Плавность <input type="range" id="opt_vusmooth" min="1" max="10" step="1"> <span id="vusmoothval">5</span></label><button type="button" class="hintbtn round" id="hint_vusmooth" title="Как работает плавность индикаторов" aria-label="Подсказка: плавность индикаторов">?</button></div>
-  <div class="sortrow" id="vupeakrow" hidden=""><label>Удержание пика <input type="range" id="opt_vupeak" min="0" max="30" step="1"> <span id="vupeakval">1,0 с</span></label><button type="button" class="hintbtn round" id="hint_vupeak" title="Как работает удержание пика" aria-label="Подсказка: удержание пика">?</button></div>
-  <div class="sortrow" id="vupkdecrow" hidden=""><label>Скорость маркера <input type="range" id="opt_vupkdec" min="1" max="10" step="1"> <span id="vupkdecval">5</span></label><button type="button" class="hintbtn round" id="hint_vupkdec" title="Как работает скорость маркера" aria-label="Подсказка: скорость маркера">?</button></div>
+
+
+
   <span class="vustate" id="vustate_IN" hidden=""></span>
   <span class="vustate" id="vustate_MIC" hidden=""></span>
   <span class="vustate" id="vustate_AUX" hidden=""></span>
   <span class="vustate" id="vustate_OUT" hidden=""></span>
   <div class="optrow"><label><input type="checkbox" id="opt_weather">Табло погоды</label><button type="button" class="hintbtn round" id="hint_weather" title="Как работает табло погоды" aria-label="Подсказка: Табло погоды">?</button></div>
   <div class="optrow"><label><input type="checkbox" id="opt_cityname">Название города</label><button type="button" class="hintbtn round" id="hint_cityname" title="Как работает название города" aria-label="Подсказка: Название города">?</button></div>
-    <div class="optrow"><label>Яркость <input type="range" id="opt_bright" min="40" max="110" step="5"> <span id="brightval">100%</span></label><button type="button" class="hintbtn round" id="hint_bright" title="Как работает яркость" aria-label="Подсказка: яркость">?</button></div>
-    <div class="optrow"><label>Яркость подложки <input type="range" id="opt_dimb" min="0" max="20" step="1"> <span id="dimbval">7%</span></label><button type="button" class="hintbtn round" id="hint_dimb" title="Как работает яркость подложки" aria-label="Подсказка: яркость подложки">?</button></div>
+
+
   <div id="citysearchwrap">
     <div class="optrow"><input type="text" id="citysearch" placeholder="не выбрано" autocomplete="off"><button type="button" class="hintbtn round" id="hint_city" title="Как работает поиск города" aria-label="Подсказка: поиск города">?</button></div>
     <div id="citylist" hidden=""></div>
@@ -149,12 +149,18 @@
     <label><input type="checkbox" id="opt_trackscroll">Бегущее табло трека</label>
     <button type="button" class="hintbtn round" id="hint_trackscroll" title="Как работает бегущее табло трека" aria-label="Подсказка: бегущее табло трека">?</button>
   </div>
+
+  <input type="file" id="trackfileinput" accept=".txt,text/plain" hidden="">
+    <div class="sortrow" id="vusmoothrow" hidden=""><label>Плавность <input type="range" id="opt_vusmooth" min="1" max="10" step="1"> <span id="vusmoothval">5</span></label><button type="button" class="hintbtn round" id="hint_vusmooth" title="Как работает плавность индикаторов" aria-label="Подсказка: плавность индикаторов">?</button></div>
+  <div class="sortrow" id="vupeakrow" hidden=""><label>Удержание пика <input type="range" id="opt_vupeak" min="0" max="30" step="1"> <span id="vupeakval">1,0 с</span></label><button type="button" class="hintbtn round" id="hint_vupeak" title="Как работает удержание пика" aria-label="Подсказка: удержание пика">?</button></div>
+  <div class="sortrow" id="vupkdecrow" hidden=""><label>Скорость маркера <input type="range" id="opt_vupkdec" min="1" max="10" step="1"> <span id="vupkdecval">5</span></label><button type="button" class="hintbtn round" id="hint_vupkdec" title="Как работает скорость маркера" aria-label="Подсказка: скорость маркера">?</button></div>
+    <div class="optrow"><label>Яркость <input type="range" id="opt_bright" min="40" max="110" step="5"> <span id="brightval">100%</span></label><button type="button" class="hintbtn round" id="hint_bright" title="Как работает яркость" aria-label="Подсказка: яркость">?</button></div>
+    <div class="optrow"><label>Яркость подложки <input type="range" id="opt_dimb" min="0" max="20" step="1"> <span id="dimbval">7%</span></label><button type="button" class="hintbtn round" id="hint_dimb" title="Как работает яркость подложки" aria-label="Подсказка: яркость подложки">?</button></div>
   <div class="sortrow" id="trackspeedrow">
     <label>Скорость табло <input type="range" id="opt_trackspeed" min="1" max="10" step="1"> <span id="speedval">4 кл/с</span></label>
     <button type="button" class="hintbtn round" id="hint_trackspeed" title="Как работает скорость табло" aria-label="Подсказка: скорость табло">?</button>
   </div>
-  <input type="file" id="trackfileinput" accept=".txt,text/plain" hidden="">
-  <div id="edwrap">
+<div id="edwrap">
     <div><button type="button" class="sortbtn on" id="edtoggle">Редактор светодиодов ▾</button></div>
     <div id="edbody" hidden="">
       <div class="sortrow">Буква <select id="edchar"></select><button type="button" class="hintbtn round" id="hint_edchar" title="Как работает выбор буквы" aria-label="Подсказка: выбор буквы">?</button></div>
@@ -1877,7 +1883,6 @@ function gpsStart() {
   startGpsWatchdog();      // если слежение замолчит — перезапустится само
 }
 function gpsStop() {
-  if (gpsAutoOff) { clearTimeout(gpsAutoOff); gpsAutoOff = null; } // автоотключение больше не нужно
   if (gpsWatchId !== null) { navigator.geolocation.clearWatch(gpsWatchId); gpsWatchId = null; }
   gpsError = false; gpsFix = null;
   stopLostTicker(); stopGpsWatchdog(); gpsHardFail = false;
@@ -1888,7 +1893,6 @@ function gpsStop() {
 // --- Геокодинг: название местоположения по GPS-координатам через Nominatim (OpenStreetMap) ---
 // Только при интернете; запрос повторяется, когда точка сместилась дальше чем на 10 км.
 let locInBase = -1;     // совпадение найденного по GPS пункта с базой часов, -1 — совпадения нет
-let gpsAutoOff = null;  // таймер автоотключения галочки GPS через 5 с после нахождения города
 let geoBusy = false, geoFailAt = 0, geoLat = NaN, geoLon = NaN;
 const geoNorm = t => String(t || '').toUpperCase().replace(/Ё/g, 'Е').trim();
 function geoPickName(a) {
@@ -1939,14 +1943,6 @@ async function geocode() {
     if (locInBase >= 0) {
       if (OPT.city !== locInBase) { OPT.city = locInBase; saveOpt(); syncCity(); }
       if (tok === gpsMsgToken) setGpsState('местоположение: ' + CITIES[locInBase][0] + ' (найдено в базе)');
-      // город найден: через 5 с снимаем галочку «GPS-местоположение» — тот же путь, что и ручное выключение
-      if (!gpsAutoOff) gpsAutoOff = setTimeout(() => {
-        gpsAutoOff = null;
-        if (OPT.gps && locInBase >= 0 && gpsEl && gpsEl.checked) {
-          gpsEl.checked = false;
-          gpsEl.dispatchEvent(new Event('change'));
-        }
-      }, 5000);
     } else if (tok === gpsMsgToken) setGpsState('местоположение: ' + nm + ' (в базе нет)');
   } catch (e) {
     geoFailAt = Date.now(); // геокодинг — тихая служба: сбой на табло не выносим
