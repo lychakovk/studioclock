@@ -1809,7 +1809,7 @@ function askGpsPermission(attempt) {
       p.onchange = () => {
         if (p.state === 'granted') {
           syncGpsPerm(true);
-          if (OPT.gps && !gpsCityFound && gpsWatchId === null) gpsStart();
+          if (OPT.gps && gpsWatchId === null) gpsStart();
         } else if (p.state === 'denied' && OPT.gps) {
           gpsError = true;
           setGpsState('доступ запрещён: включите местоположение в настройках браузера');
@@ -1842,7 +1842,6 @@ let gpsWatchdog = null;    // контроль тишины слежения
 let lastFixAt = 0;         // время последнего фикса или запуска слежения
 let lastRestartAt = 0;     // время последнего перезапуска слежения
 let gpsHardFail = false;   // геолокация отключена или запрещена — перезапуск не нужен
-let gpsCityFound = false;  // город по GPS уже найден: слежение остановлено и само не перезапускается
 function fmtFixAge(ms) {
   const sec = Math.max(0, Math.floor(ms / 1000));
   return sec < 60 ? sec + ' с назад' : Math.floor(sec / 60) + ' мин назад';
@@ -1870,7 +1869,6 @@ function stopGpsWatchdog() { if (gpsWatchdog) { clearInterval(gpsWatchdog); gpsW
 
 function gpsStart() {
   if (gpsWatchId !== null) return;
-  gpsCityFound = false;    // новое включение — снова ждём город и первый фикс
   if (!('geolocation' in navigator)) { gpsError = true; setGpsState('геолокация недоступна в этом браузере'); return; }
   askGpsPermission();      // если разрешение ещё не выдавали — сначала диалог
   gpsError = false; gpsHardFail = false; stopLostTicker();
@@ -1879,22 +1877,18 @@ function gpsStart() {
   startGpsWatchdog();      // если слежение замолчит — перезапустится само
 }
 function gpsStop() {
+  if (gpsAutoOff) { clearTimeout(gpsAutoOff); gpsAutoOff = null; } // автоотключение больше не нужно
   if (gpsWatchId !== null) { navigator.geolocation.clearWatch(gpsWatchId); gpsWatchId = null; }
-  gpsError = false; gpsFix = null; gpsCityFound = false;
+  gpsError = false; gpsFix = null;
   stopLostTicker(); stopGpsWatchdog(); gpsHardFail = false;
   geoBusy = false; geoLat = NaN; geoLon = NaN; geoFailAt = 0; // при следующем включении геокодинг пойдёт заново
   locInBase = -1; // на табло — выбранный в списке город из базы
   setGpsState('GPS: выключен'); // табло погоды не трогаем: оно живёт от интернета
 }
-// Город найден по GPS: приёмник глушим, но фикс и найденный город оставляем —
-// погода и время по поясу города продолжают работать от интернета
-function gpsSilence() {
-  if (gpsWatchId !== null) { try { navigator.geolocation.clearWatch(gpsWatchId); } catch (e) {} gpsWatchId = null; }
-  stopLostTicker(); stopGpsWatchdog();
-}
 // --- Геокодинг: название местоположения по GPS-координатам через Nominatim (OpenStreetMap) ---
 // Только при интернете; запрос повторяется, когда точка сместилась дальше чем на 10 км.
 let locInBase = -1;     // совпадение найденного по GPS пункта с базой часов, -1 — совпадения нет
+let gpsAutoOff = null;  // таймер автоотключения галочки GPS через 5 с после нахождения города
 let geoBusy = false, geoFailAt = 0, geoLat = NaN, geoLon = NaN;
 const geoNorm = t => String(t || '').toUpperCase().replace(/Ё/g, 'Е').trim();
 function geoPickName(a) {
@@ -1944,9 +1938,15 @@ async function geocode() {
     }
     if (locInBase >= 0) {
       if (OPT.city !== locInBase) { OPT.city = locInBase; saveOpt(); syncCity(); }
-      gpsCityFound = true;   // город определился — GPS больше не нужен
-      gpsSilence();
-      if (tok === gpsMsgToken) setGpsState('местоположение: ' + CITIES[locInBase][0] + ' (найдено в базе); GPS отключён');
+      if (tok === gpsMsgToken) setGpsState('местоположение: ' + CITIES[locInBase][0] + ' (найдено в базе)');
+      // город найден: через 5 с снимаем галочку «GPS-местоположение» — тот же путь, что и ручное выключение
+      if (!gpsAutoOff) gpsAutoOff = setTimeout(() => {
+        gpsAutoOff = null;
+        if (OPT.gps && locInBase >= 0 && gpsEl && gpsEl.checked) {
+          gpsEl.checked = false;
+          gpsEl.dispatchEvent(new Event('change'));
+        }
+      }, 5000);
     } else if (tok === gpsMsgToken) setGpsState('местоположение: ' + nm + ' (в базе нет)');
   } catch (e) {
     geoFailAt = Date.now(); // геокодинг — тихая служба: сбой на табло не выносим
