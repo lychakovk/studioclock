@@ -1809,7 +1809,7 @@ function askGpsPermission(attempt) {
       p.onchange = () => {
         if (p.state === 'granted') {
           syncGpsPerm(true);
-          if (OPT.gps && gpsWatchId === null) gpsStart();
+          if (OPT.gps && !gpsCityFound && gpsWatchId === null) gpsStart();
         } else if (p.state === 'denied' && OPT.gps) {
           gpsError = true;
           setGpsState('доступ запрещён: включите местоположение в настройках браузера');
@@ -1842,6 +1842,7 @@ let gpsWatchdog = null;    // контроль тишины слежения
 let lastFixAt = 0;         // время последнего фикса или запуска слежения
 let lastRestartAt = 0;     // время последнего перезапуска слежения
 let gpsHardFail = false;   // геолокация отключена или запрещена — перезапуск не нужен
+let gpsCityFound = false;  // город по GPS уже найден: слежение остановлено и само не перезапускается
 function fmtFixAge(ms) {
   const sec = Math.max(0, Math.floor(ms / 1000));
   return sec < 60 ? sec + ' с назад' : Math.floor(sec / 60) + ' мин назад';
@@ -1869,6 +1870,7 @@ function stopGpsWatchdog() { if (gpsWatchdog) { clearInterval(gpsWatchdog); gpsW
 
 function gpsStart() {
   if (gpsWatchId !== null) return;
+  gpsCityFound = false;    // новое включение — снова ждём город и первый фикс
   if (!('geolocation' in navigator)) { gpsError = true; setGpsState('геолокация недоступна в этом браузере'); return; }
   askGpsPermission();      // если разрешение ещё не выдавали — сначала диалог
   gpsError = false; gpsHardFail = false; stopLostTicker();
@@ -1878,11 +1880,17 @@ function gpsStart() {
 }
 function gpsStop() {
   if (gpsWatchId !== null) { navigator.geolocation.clearWatch(gpsWatchId); gpsWatchId = null; }
-  gpsError = false; gpsFix = null;
+  gpsError = false; gpsFix = null; gpsCityFound = false;
   stopLostTicker(); stopGpsWatchdog(); gpsHardFail = false;
   geoBusy = false; geoLat = NaN; geoLon = NaN; geoFailAt = 0; // при следующем включении геокодинг пойдёт заново
   locInBase = -1; // на табло — выбранный в списке город из базы
   setGpsState('GPS: выключен'); // табло погоды не трогаем: оно живёт от интернета
+}
+// Город найден по GPS: приёмник глушим, но фикс и найденный город оставляем —
+// погода и время по поясу города продолжают работать от интернета
+function gpsSilence() {
+  if (gpsWatchId !== null) { try { navigator.geolocation.clearWatch(gpsWatchId); } catch (e) {} gpsWatchId = null; }
+  stopLostTicker(); stopGpsWatchdog();
 }
 // --- Геокодинг: название местоположения по GPS-координатам через Nominatim (OpenStreetMap) ---
 // Только при интернете; запрос повторяется, когда точка сместилась дальше чем на 10 км.
@@ -1936,7 +1944,9 @@ async function geocode() {
     }
     if (locInBase >= 0) {
       if (OPT.city !== locInBase) { OPT.city = locInBase; saveOpt(); syncCity(); }
-      if (tok === gpsMsgToken) setGpsState('местоположение: ' + CITIES[locInBase][0] + ' (найдено в базе)');
+      gpsCityFound = true;   // город определился — GPS больше не нужен
+      gpsSilence();
+      if (tok === gpsMsgToken) setGpsState('местоположение: ' + CITIES[locInBase][0] + ' (найдено в базе); GPS отключён');
     } else if (tok === gpsMsgToken) setGpsState('местоположение: ' + nm + ' (в базе нет)');
   } catch (e) {
     geoFailAt = Date.now(); // геокодинг — тихая служба: сбой на табло не выносим
